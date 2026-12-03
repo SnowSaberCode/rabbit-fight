@@ -192,9 +192,9 @@ func _build_status() -> void:
 	controls_panel.add_child(controls)
 	_control_hint(controls, "A D", "移动")
 	_control_hint(controls, "Space", "跳跃")
-	_control_hint(controls, "J", "吃草 / 施肥")
+	_control_hint(controls, "J", "吃草")
 	_control_hint(controls, "K", "后腿踢")
-	_control_hint(controls, "S", "拉粑粑 / 下踢")
+	_control_hint(controls, "S", "施肥 / 下踢")
 	pause_entry = _label("Esc  操作", 16, Color("5e6c5e"))
 	pause_entry.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	pause_entry.offset_left = -112

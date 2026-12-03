@@ -176,7 +176,7 @@ func _update_action(delta: float) -> void:
 				fullness = mini(3, fullness + 1)
 				stats_changed.emit(health, fullness)
 				game.sound.play_sfx("eat", -8.0)
-				game.hud.show_message("吃饱啦，找苗圃按 J 施肥吧" if fullness == 3 else "嫩草真好吃！生命与饱饱值恢复")
+				game.hud.show_message("吃饱啦，找苗圃按 S 施肥吧" if fullness == 3 else "嫩草真好吃！生命与饱饱值恢复")
 		"poop":
 			game.spawn_poop(global_position - Vector3(facing * 0.48, -0.03, 0))
 		"hurt":
@@ -190,11 +190,6 @@ func _start_interaction() -> bool:
 	if not is_on_floor():
 		return false
 	var nursery: Node3D = game.find_nursery(global_position)
-	if nursery and fullness > 0:
-		fullness -= 1
-		stats_changed.emit(health, fullness)
-		_start_action("poop", 0.6)
-		return true
 	var flower: Node3D = game.find_flower(global_position)
 	if flower:
 		target_flower = flower
@@ -209,7 +204,7 @@ func _start_interaction() -> bool:
 		_start_action("chew", 0.8)
 		return true
 	if nursery:
-		game.hud.show_message("苗圃需要肥料，先找嫩草吃")
+		game.hud.show_message("按 S 给苗圃施肥" if fullness > 0 else "苗圃需要肥料，先找嫩草吃")
 	return false
 
 

@@ -366,7 +366,7 @@ func _update_hint() -> void:
 		hint = "J　吃嫩草（恢复生命与饱饱值）"
 	for nursery in get_tree().get_nodes_in_group("nurseries"):
 		if not nursery.fertilized and nursery.global_position.distance_to(player.global_position) < 2.7:
-			hint = "J　拉黑珍珠给苗圃施肥" if player.fullness > 0 else "苗圃需要肥料，先找嫩草吃"
+			hint = "S　拉黑珍珠给苗圃施肥" if player.fullness > 0 else "苗圃需要肥料，先找嫩草吃"
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not enemy.defeated and enemy.global_position.distance_to(player.global_position) < 2.8:
 			if enemy.kind == "shell":
@@ -391,7 +391,7 @@ func _update_hint() -> void:
 				hint = "J　照料花苞 · 恢复生命和饱饱值"
 	if touch_controls:
 		hint = hint.replace("J　吃嫩草", "点「吃草」吃嫩草")
-		hint = hint.replace("J　拉黑珍珠给苗圃施肥", "点「施肥」唤醒苗圃")
+		hint = hint.replace("S　拉黑珍珠给苗圃施肥", "点「施肥」唤醒苗圃")
 		hint = hint.replace("J　照料花苞", "点「吃草」照料花苞")
 		hint = hint.replace("K　自动转身后踢雨铃", "点「后踢」敲响雨铃")
 		hint = hint.replace("硬壳目标 · K 后踢翻壳", "硬壳目标 · 点「后踢」翻壳")

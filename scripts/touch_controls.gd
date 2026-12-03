@@ -27,8 +27,8 @@ func _layout() -> void:
 	_make_button("move_right", "▶", Vector2(210, bottom), 116, 36)
 	_make_button("jump", "跳跃", Vector2(viewport_size.x - 84, bottom), 124, 25)
 	_make_button("kick", "后踢", Vector2(viewport_size.x - 222, bottom), 108, 24)
-	_make_button("interact", "吃草\n施肥", Vector2(viewport_size.x - 348, bottom), 108, 22)
-	_make_button("poop", "粑粑\n下踢", Vector2(viewport_size.x - 222, bottom - 124), 90, 18)
+	_make_button("interact", "吃草", Vector2(viewport_size.x - 348, bottom), 108, 24)
+	_make_button("poop", "施肥\n下踢", Vector2(viewport_size.x - 222, bottom - 124), 90, 18)
 	_make_button("pause", "Ⅱ", Vector2(viewport_size.x - 55, 116), 64, 23)
 
 

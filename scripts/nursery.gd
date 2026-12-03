@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 		return
 	var near_player: bool = global_position.distance_to(game.player.global_position) < 2.7
 	var ready_to_grow: bool = near_player and game.player.fullness > 0
-	marker.text = ("施肥" if game.touch_controls else "J  施肥") if ready_to_grow else "＋"
+	marker.text = ("施肥" if game.touch_controls else "S  施肥") if ready_to_grow else "＋"
 	marker.modulate = Color("efe0a8") if ready_to_grow else Color("d7cba6")
 	soil.scale = soil.scale.lerp(Vector3(1.08, 1.0, 1.08) if ready_to_grow else Vector3.ONE, minf(1.0, delta * 8.0))
 
