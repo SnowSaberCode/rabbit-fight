@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+	<meta name="theme-color" content="#dce5dc">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<title>$GODOT_PROJECT_NAME</title>
+	$GODOT_HEAD_INCLUDE
+	<style>
+		* { box-sizing: border-box; }
+		html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #dce5dc; touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+		body { font-family: "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; color: #48574c; }
+		#canvas { display: block; width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right)); height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin-left: env(safe-area-inset-left); margin-top: env(safe-area-inset-top); outline: none; touch-action: none; }
+		#loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #dce5dc; z-index: 10; }
+		.card { width: min(420px, 86vw); padding: 30px 32px 26px; text-align: center; background: #f8f4e8; border: 1px solid #e0dfce; border-radius: 28px; box-shadow: 0 10px 35px #43554718; }
+		.rabbit { position: relative; width: 140px; height: 96px; margin: 0 auto 8px; animation: breathe 2s ease-in-out infinite; }
+		.rabbit .body { position: absolute; left: 18px; top: 35px; width: 88px; height: 52px; border-radius: 55% 50% 45% 48%; background: #f5f2ec; box-shadow: inset -5px -5px 0 #e4e3df; }
+		.rabbit .head { position: absolute; right: 13px; top: 19px; width: 54px; height: 52px; border-radius: 50%; background: #faf7f1; }
+		.rabbit .ear { position: absolute; right: 45px; top: 18px; width: 22px; height: 65px; border-radius: 50%; background: #aaa7ad; transform: rotate(18deg); }
+		.rabbit .ear::after { content: ""; position: absolute; inset: 7px 5px; border-radius: 50%; background: #d2bdc5; }
+		.rabbit .eye { position: absolute; right: 28px; top: 38px; width: 7px; height: 9px; border-radius: 50%; background: #34363a; }
+		.rabbit .nose { position: absolute; right: 7px; top: 49px; width: 8px; height: 6px; border-radius: 50%; background: #c99ca3; }
+		.rabbit .grass { position: absolute; right: 0; bottom: 6px; width: 4px; height: 25px; border-radius: 3px; background: #88a37c; transform: rotate(-18deg); }
+		h1 { margin: 8px 0 4px; font-size: 28px; font-weight: 600; }
+		.subtitle { margin: 0 0 22px; color: #829078; font-size: 16px; }
+		.track { height: 12px; overflow: hidden; border-radius: 9px; background: #e2e6d9; }
+		#bar { width: 0%; height: 100%; border-radius: 9px; background: #b4c49d; transition: width .15s ease; }
+		#progress-text { margin-top: 10px; font-size: 14px; color: #87917d; }
+		#failure { display: none; margin-top: 16px; color: #9c6662; white-space: pre-wrap; font-size: 14px; }
+		#rotate { display: none; position: fixed; inset: 0; z-index: 30; align-items: center; justify-content: center; flex-direction: column; gap: 15px; text-align: center; background: #e2e8df; padding: 32px; }
+		#rotate .phone { width: 46px; height: 76px; border: 4px solid #82937c; border-radius: 10px; animation: turn 2.4s ease-in-out infinite; }
+		#rotate strong { font-size: 24px; }
+		#rotate span { color: #7b8976; }
+		#fullscreen { position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; border: 1px solid #f8f4e877; border-radius: 12px; padding: 8px 14px; color: #f8f4e8; background: #48574c88; font: 14px inherit; touch-action: manipulation; }
+		@media (orientation: portrait) { #rotate { display: flex; } #fullscreen { display: none; } }
+		@keyframes breathe { 50% { transform: translateY(-3px) scaleY(1.025); } }
+		@keyframes turn { 0%, 25% { transform: rotate(0); } 70%, 100% { transform: rotate(90deg); } }
+	</style>
+</head>
+<body>
+	<canvas id="canvas" tabindex="0">浏览器需要支持 Canvas 才能运行游戏。</canvas>
+	<div id="loading">
+		<div class="card">
+			<div class="rabbit"><div class="body"></div><div class="head"></div><div class="ear"></div><div class="eye"></div><div class="nose"></div><div class="grass"></div></div>
+			<h1>萝小草的珍珠草原</h1>
+			<p class="subtitle">吃一口嫩草，马上出发</p>
+			<div class="track"><div id="bar"></div></div>
+			<div id="progress-text">正在准备草原……</div>
+			<div id="failure"></div>
+		</div>
+	</div>
+	<div id="rotate"><div class="phone"></div><strong>把手机横过来吧</strong><span>横屏才能看清萝小草和前面的路</span></div>
+	<button id="fullscreen" type="button">全屏游玩</button>
+	<noscript>请启用 JavaScript 后再游玩。</noscript>
+	<script src="$GODOT_URL"></script>
+	<script>
+		const GODOT_CONFIG = $GODOT_CONFIG;
+		const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+		const engine = new Engine(GODOT_CONFIG);
+		const loading = document.getElementById('loading');
+		const bar = document.getElementById('bar');
+		const progressText = document.getElementById('progress-text');
+		const failure = document.getElementById('failure');
+		const canvas = document.getElementById('canvas');
+		document.getElementById('fullscreen').addEventListener('click', async () => {
+			try {
+				if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+				else await document.exitFullscreen();
+			} catch (_) {}
+			canvas.focus();
+		});
+		document.addEventListener('contextmenu', event => event.preventDefault());
+		document.addEventListener('gesturestart', event => event.preventDefault());
+		canvas.addEventListener('pointerdown', () => canvas.focus());
+		function showFailure(error) {
+			console.error(error);
+			failure.style.display = 'block';
+			failure.textContent = '加载没有完成，请刷新后再试。\n' + (error && error.message ? error.message : String(error));
+			progressText.textContent = '萝小草正在等你……';
+		}
+		const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+		if (missing.length) {
+			showFailure(new Error('当前浏览器缺少必要功能：' + missing.join('、') + '。请使用新版 Safari 或 Chrome。'));
+		} else {
+			engine.startGame({
+				args: new URLSearchParams(location.search).has('touch') ? ['--', '--touch-controls'] : [],
+				onProgress(current, total) {
+					if (current > 0 && total > 0) {
+						const percent = Math.min(100, Math.round(current / total * 100));
+						bar.style.width = percent + '%';
+						progressText.textContent = '正在加载嫩草和月光…… ' + percent + '%';
+					}
+				}
+			}).then(() => {
+				bar.style.width = '100%';
+				loading.remove();
+				canvas.focus();
+				window.rabbitGameReady = true;
+			}).catch(showFailure);
+		}
+	</script>
+</body>
+</html>
