@@ -227,8 +227,13 @@ func _build_hints() -> void:
 	hint_panel.offset_right = 400
 	hint_panel.offset_top = -128
 	hint_panel.offset_bottom = -79
+	if game.touch_controls:
+		hint_panel.offset_left = -300
+		hint_panel.offset_right = 300
+		hint_panel.offset_top = -218
+		hint_panel.offset_bottom = -170
 	hud_items.append(hint_panel)
-	hint_label = _label("", 21)
+	hint_label = _label("", 18 if game.touch_controls else 21)
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_panel.add_child(hint_label)
 	message_panel = _panel(root, Vector2.ZERO, Vector2(400, 48), Color("f4e7bd"))
