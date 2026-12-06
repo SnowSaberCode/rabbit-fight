@@ -8,31 +8,32 @@ var cooldown := 0.0
 var time := 0.0
 var discovered := false
 var moonlit := false
+var frost_style := false
 
 
 func _ready() -> void:
-	Visuals.cylinder(self, 0.025, 0.045, 0.68, Vector3(0, 0.34, 0), Color("789666"))
+	Visuals.cylinder(self, 0.025, 0.045, 0.68, Vector3(0, 0.34, 0), Color("78a9a9") if frost_style else Color("789666"))
 	for side in [-1.0, 1.0]:
 		var leaf := Visuals.sphere(self, 0.17, Vector3(side * 0.18, 0.18, 0), Color("9db683"), Vector3(1.6, 0.45, 0.65))
 		leaf.rotation.z = side * 0.42
 	puff = Node3D.new()
 	puff.position = Vector3(0, 0.76, 0)
 	add_child(puff)
-	Visuals.sphere(puff, 0.13, Vector3.ZERO, Color("d4c9ed") if moonlit else Color("eee9d6"), Vector3.ONE * 0.9)
+	Visuals.sphere(puff, 0.13, Vector3.ZERO, Color("d8f1ec") if frost_style else (Color("d4c9ed") if moonlit else Color("eee9d6")), Vector3.ONE * 0.9)
 	for index in range(14):
 		var angle := index * TAU / 14.0
 		var at := Vector3(cos(angle) * 0.25, sin(angle) * 0.25, 0)
-		var seed := Visuals.sphere(puff, 0.065, at, Color("e2d7f2") if moonlit else Color("f7f3e6"), Vector3(0.72, 1.15, 0.55))
+		var seed := Visuals.sphere(puff, 0.065, at, Color("e0f7f2") if frost_style else (Color("e2d7f2") if moonlit else Color("f7f3e6")), Vector3(0.72, 1.15, 0.55))
 		seed.rotation.z = angle - PI * 0.5
 		seed.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	if moonlit:
+	if moonlit or frost_style:
 		var glow := OmniLight3D.new()
-		glow.light_color = Color("c1b5e7")
+		glow.light_color = Color("a8e1dc") if frost_style else Color("c1b5e7")
 		glow.light_energy = 0.48
 		glow.omni_range = 2.8
 		glow.position.y = 0.9
 		add_child(glow)
-	label = Visuals.world_label(self, "月光蒲公英 · 弹起后向右移动" if moonlit else "蒲公英 · 弹起后向右移动", Vector3(0, 1.45, 0))
+	label = Visuals.world_label(self, "霜花弹跳菇 · 弹起后向右移动" if frost_style else ("月光蒲公英 · 弹起后向右移动" if moonlit else "蒲公英 · 弹起后向右移动"), Vector3(0, 1.45, 0))
 	label.font_size = 30
 	label.pixel_size = 0.006
 	label.modulate = Color("f2ecd8")

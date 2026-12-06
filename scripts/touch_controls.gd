@@ -1,7 +1,10 @@
 extends CanvasLayer
 
+const TouchDialScript = preload("res://scripts/touch_dial.gd")
+
 var game: Node3D
 var root: Control
+var direction_dial: Control
 var buttons: Array[Button] = []
 var action_serial: Dictionary = {}
 
@@ -23,8 +26,9 @@ func _layout() -> void:
 	buttons.clear()
 	var viewport_size := get_viewport().get_visible_rect().size
 	var bottom := viewport_size.y - 82.0
-	_make_button("move_left", "◀", Vector2(82, bottom), 116, 36)
-	_make_button("move_right", "▶", Vector2(210, bottom), 116, 36)
+	direction_dial = TouchDialScript.new()
+	direction_dial.position = Vector2(60, bottom - 86)
+	root.add_child(direction_dial)
 	_make_button("jump", "跳跃", Vector2(viewport_size.x - 84, bottom), 124, 25)
 	_make_button("kick", "后踢", Vector2(viewport_size.x - 222, bottom), 108, 24)
 	_make_button("interact", "吃草", Vector2(viewport_size.x - 348, bottom), 108, 24)
@@ -79,3 +83,5 @@ func _action_up(action_name: StringName) -> void:
 func _process(_delta: float) -> void:
 	if root and game:
 		root.visible = game.touch_controls and game.playing and not get_tree().paused
+		if not root.visible and is_instance_valid(direction_dial):
+			direction_dial.reset()

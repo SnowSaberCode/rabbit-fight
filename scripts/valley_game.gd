@@ -1,7 +1,6 @@
 extends "res://scripts/game.gd"
 
 const LeafScript = preload("res://scripts/floating_leaf.gd")
-const ElderScript = preload("res://scripts/hard_shell_elder.gd")
 const MoteScript = preload("res://scripts/forest_mote.gd")
 
 const EARTH := Color("4b3d4c")
@@ -10,8 +9,6 @@ const TURF := Color("42675f")
 var forest_environment: Environment
 var moonlight: DirectionalLight3D
 var eclipse: Node3D
-var elder
-var battle_music := false
 
 
 func _ready() -> void:
@@ -53,31 +50,24 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if is_instance_valid(eclipse) and camera:
 		eclipse.position.x = camera.position.x + 3.5
-	if not playing or not player:
-		return
-	if not battle_music and player.global_position.x >= 158.0 and is_instance_valid(elder) and not elder.defeated:
-		battle_music = true
-		sound.set_music("elder_battle")
-	elif battle_music and (not is_instance_valid(elder) or elder.defeated):
-		battle_music = false
-		sound.set_music("thorn_forest")
 
 
 func _build_level() -> void:
 	level_id = 2
 	level_tagline = "穿过幽光泥沼，解开月蚀下的荆棘"
 	level_subtitle = "月 蚀 荆 棘 林"
-	level_description = "乘着幽光浮叶，用黑珍珠驱散荆棘。\n借蒲公英寻找高路，用三次后踢安抚荆棘长老。"
+	level_description = "乘着幽光浮叶，用黑珍珠滋养月光草路。\n登上月华花阶照料花苞，在高处踢响月雨铃。"
 	start_message = "先唤醒入口苗圃，让月光照亮荆棘小径"
-	result_subtitle = "荆棘随月光退去，幽光浮叶旁又长出了嫩草。"
-	goal_position = Vector3(180, 0.10, 0)
+	result_subtitle = "月华花依次开放，幽光浮叶旁又长出了嫩草。"
+	goal_position = Vector3(180, 2.60, 0)
+	total_buds = 5
 	journey_stages = [
 		{"x": 0.0, "name": "月蚀林口", "goal": "吃月光嫩草，解开第一片荆棘。"},
 		{"x": 30.0, "name": "幽光泥沼", "goal": "越过暗影尘团，等待浮叶靠近再起跳。"},
 		{"x": 67.5, "name": "月光菇坡", "goal": "借蒲公英寻找高路，驱散林间荆棘。"},
 		{"x": 100.0, "name": "萤火苗圃", "goal": "带着饱饱值越过浮叶，让苗圃重见月光。"},
-		{"x": 132.0, "name": "缠枝古道", "goal": "收集高处奖励，前往荆棘长老的门前。"},
-		{"x": 158.0, "name": "长老荆棘庭", "goal": "后踢三次解开荆棘，跳过发光土浪。"}
+		{"x": 132.0, "name": "缠枝古道", "goal": "收集高处奖励，前往月华花阶。"},
+		{"x": 158.0, "name": "月华花阶", "goal": "沿跳台照料三朵花苞，在高处踢响月雨铃。"}
 	]
 	Visuals.platform(self, Vector3(28, 1, 4), Vector3(10, -0.5, 0), EARTH, TURF)
 	Visuals.platform(self, Vector3(28, 1, 4), Vector3(44, -0.5, 0), EARTH, TURF)
@@ -86,9 +76,14 @@ func _build_level() -> void:
 	Visuals.platform(self, Vector3(12, 1, 4), Vector3(122, -0.5, 0), EARTH, TURF)
 	Visuals.platform(self, Vector3(16, 1, 4), Vector3(140, -0.5, 0), EARTH, TURF)
 	Visuals.platform(self, Vector3(32, 1, 4), Vector3(170, -0.5, 0), EARTH, TURF)
+	_add_level_bounds(-4.0, 186.0, EARTH, TURF)
 	Visuals.platform(self, Vector3(3.2, 0.35, 2.5), Vector3(9.5, 0.65, 0), Color("514357"), Color("55796d"))
 	Visuals.platform(self, Vector3(3.4, 0.30, 2.5), Vector3(78.5, 2.50, 0), Color("514357"), Color("55796d"))
 	Visuals.platform(self, Vector3(3.4, 0.30, 2.5), Vector3(138.5, 2.50, 0), Color("514357"), Color("55796d"))
+	Visuals.platform(self, Vector3(2.7, 0.28, 2.5), Vector3(158.5, 0.65, 0), Color("655773"), Color("709585"))
+	Visuals.platform(self, Vector3(2.7, 0.28, 2.5), Vector3(166.5, 1.55, 0), Color("655773"), Color("789d8b"))
+	Visuals.platform(self, Vector3(2.7, 0.28, 2.5), Vector3(175.5, 1.70, 0), Color("655773"), Color("82a591"))
+	Visuals.platform(self, Vector3(4.0, 0.30, 2.8), Vector3(180, 2.35, 0), Color("70617d"), Color("91af99"))
 	_water(62.75, 9.5)
 	_water(98.0, 4.0)
 	_water(114.0, 4.0)
@@ -98,6 +93,8 @@ func _build_level() -> void:
 	_add_leaf(64.5, 0.75, 0.80, 1.8)
 	_add_leaf(114.0, 0.0, 0.65, 0.8)
 	_add_leaf(130.0, 0.55, 0.90, 2.4)
+	_add_leaf(162.5, 0.55, 0.75, 0.4, 1.10)
+	_add_leaf(171.0, 0.55, 0.80, 0.4, 1.10, true)
 	for x in [3.0, 14.0, 26.0, 42.0, 55.0, 72.5, 86.0, 92.0, 105.0, 109.0, 124.0, 141.0, 156.0, 176.0]:
 		var grass := GrassScript.new()
 		grass.moonlit = true
@@ -109,17 +106,17 @@ func _build_level() -> void:
 		dandelion.moonlit = true
 		dandelion.position = Vector3(x, 0.10, 0)
 		add_child(dandelion)
-	for x in [72.5, 126.0, 159.0]:
+	for at in [Vector3(72.5, 0.10, 0), Vector3(126.0, 0.10, 0), Vector3(158.5, 0.89, 0), Vector3(166.5, 1.79, 0), Vector3(175.5, 1.94, 0)]:
 		var flower := FlowerScript.new()
 		flower.game = self
 		flower.moonlit = true
-		flower.position = Vector3(x, 0.10, 0)
+		flower.position = at
 		add_child(flower)
 	_add_nursery(Vector3(16.7, 0.12, 0), Vector3(27, -0.25, 0), Vector3(6.1, 0.5, 3.4), true)
-	_add_nursery(Vector3(43.5, 0.12, 0), Vector3(48.5, 1.05, 0), Vector3(4.2, 0.12, 2.5), true)
-	_add_nursery(Vector3(89.5, 0.12, 0), Vector3(91.5, 1.20, 0), Vector3(4.2, 0.12, 2.5), true)
+	_add_nursery(Vector3(43.5, 0.12, 0), Vector3(48.5, 1.70, 0), Vector3(4.2, 0.12, 2.5), true)
+	_add_nursery(Vector3(89.5, 0.12, 0), Vector3(91.5, 1.70, 0), Vector3(4.2, 0.12, 2.5), true)
 	_add_nursery(Vector3(93.5, 0.12, 0), Vector3(98, -0.25, 0), Vector3(4.5, 0.5, 3.4), true)
-	_add_nursery(Vector3(118.0, 0.12, 0), Vector3(120.5, 1.10, 0), Vector3(4.2, 0.12, 2.5), true)
+	_add_nursery(Vector3(118.0, 0.12, 0), Vector3(120.5, 1.70, 0), Vector3(4.2, 0.12, 2.5), true)
 	_add_nursery(Vector3(145.0, 0.12, 0), Vector3(151, -0.25, 0), Vector3(6.1, 0.5, 3.4), true)
 	_add_clover(Vector3(9.5, 1.75, 0))
 	_add_clover(Vector3(48.5, 2.45, 0))
@@ -128,48 +125,40 @@ func _build_level() -> void:
 	_add_clover(Vector3(138.5, 3.58, 0))
 	var high_grass := GrassScript.new()
 	high_grass.moonlit = true
-	high_grass.position = Vector3(91.5, 1.39, 0)
+	high_grass.position = Vector3(91.5, 1.89, 0)
 	add_child(high_grass)
 	_add_enemy("grass", 37.0, 34.0, 40.0, true)
 	_add_enemy("dust", 50.0, 46.0, 54.0, true)
 	_add_enemy("shell", 85.0, 82.0, 88.0, true)
 	_add_enemy("grass", 107.0, 103.0, 110.0, true)
 	_add_enemy("shell", 126.0, 120.0, 127.0, true)
+	_add_enemy("dust", 143.0, 136.0, 147.0, true)
 	_add_hay(34.0)
 	_add_hay(133.5)
 	_add_checkpoint(Vector3(32, 0.12, -0.6))
 	_add_checkpoint(Vector3(70, 0.12, -0.6))
 	_add_checkpoint(Vector3(103, 0.12, -0.6))
 	_add_checkpoint(Vector3(158, 0.12, -0.6))
-	elder = ElderScript.new()
-	elder.game = self
-	elder.kind = "shell"
-	elder.dark_style = true
-	elder.position = Vector3(169, 0.08, 0)
-	elder.left_bound = 161.0
-	elder.right_bound = 174.0
-	elder.speed = 0.90
-	add_child(elder)
 	var bell := BellScript.new()
 	bell.game = self
-	bell.guard = elder
 	bell.position = goal_position
 	add_child(bell)
 	_tutorial_label("move", "A / D 移动　Space 跳跃", Vector3(1.8, 2.25, -0.4))
-	_tutorial_label("nursery", "月光嫩草 → 黑珍珠 → 解开荆棘", Vector3(15.0, 2.25, -0.4))
+	_tutorial_label("nursery", "月光嫩草 → 黑珍珠 → 月光草路", Vector3(15.0, 2.25, -0.4))
 	_tutorial_label("creek", "幽光浮叶 · 等待靠近再起跳", Vector3(57.0, 2.10, -0.4))
-	_tutorial_label("elder", "K 后踢三次 · 跳过荆棘土浪", Vector3(164.0, 2.50, -0.4))
-	_tutorial_label("bell", "K 后踢月雨铃", Vector3(178.8, 3.9, -0.4))
+	_tutorial_label("elder", "月华花阶 · 沿路照料三朵花苞", Vector3(158.0, 2.80, -0.4))
+	_tutorial_label("bell", "K 后踢月雨铃", Vector3(182.0, 4.70, -0.4))
 	_build_scenery()
 
 
-func _add_leaf(x: float, movement: float, movement_speed: float, phase: float) -> void:
+func _add_leaf(x: float, movement: float, movement_speed: float, phase: float, height: float = 0.32, vertical_motion: bool = false) -> void:
 	var leaf := LeafScript.new()
 	leaf.moonlit = true
-	leaf.position = Vector3(x, 0.32, 0)
+	leaf.position = Vector3(x, height, 0)
 	leaf.amplitude = movement
 	leaf.speed = movement_speed
 	leaf.phase = phase
+	leaf.vertical = vertical_motion
 	add_child(leaf)
 
 
@@ -185,12 +174,11 @@ func nursery_grown(_nursery: Node3D) -> void:
 	var progress := float(grown_nurseries) / total_nurseries
 	forest_environment.ambient_light_energy = lerpf(0.29, 0.42, progress)
 	moonlight.light_energy = lerpf(0.49, 0.65, progress)
-	hud.show_message("荆棘散开了，月光照亮了新的草路！ · %d / %d" % [grown_nurseries, total_nurseries])
+	hud.show_message("月光照亮了新的草路！ · %d / %d" % [grown_nurseries, total_nurseries])
 
 
 func finish_level() -> void:
 	sound.set_music("thorn_forest")
-	battle_music = false
 	if moonlight:
 		moonlight.light_energy = 0.72
 	if forest_environment:

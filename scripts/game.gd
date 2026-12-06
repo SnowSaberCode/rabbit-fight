@@ -15,7 +15,7 @@ const RainScript = preload("res://scripts/ending_rain.gd")
 const HudScript = preload("res://scripts/hud.gd")
 const SoundScript = preload("res://scripts/sound_bank.gd")
 const TouchScript = preload("res://scripts/touch_controls.gd")
-const KICK_RANGE := 2.45
+const KICK_RANGE := 2.70
 const DROP_KICK_RANGE := 2.0
 
 var player: RabbitPlayer
@@ -54,7 +54,12 @@ var camera_bump := 0.0
 var tutorial_labels: Dictionary = {}
 var sound_enabled := true
 var camera_feedback_enabled := true
+var valley_unlocked := false
+var frost_unlocked := false
 var hit_stop_serial := 0
+var session_started := false
+var menu_open := false
+static var autostart_meadow := false
 
 
 func _ready() -> void:
@@ -68,6 +73,8 @@ func _ready() -> void:
 	if settings.load("user://meadow_settings.cfg") == OK:
 		sound_enabled = settings.get_value("preferences", "sound", true)
 		camera_feedback_enabled = settings.get_value("preferences", "camera_feedback", true)
+		valley_unlocked = settings.get_value("progress", "valley_unlocked", false)
+		frost_unlocked = settings.get_value("progress", "frost_unlocked", false)
 	sound = SoundScript.new()
 	sound.enabled = sound_enabled
 	add_child(sound)
@@ -83,7 +90,11 @@ func _ready() -> void:
 	player.stats_changed.connect(hud.update_stats)
 	hud.update_stats(player.health, player.fullness)
 	hud.update_objectives(clovers, grown_nurseries, total_nurseries)
-	hud.show_start()
+	if level_id == 1 and not autostart_meadow:
+		hud.show_start()
+	else:
+		start_game()
+	autostart_meadow = false
 	if touch_controls:
 		var touch := TouchScript.new()
 		touch.game = self
@@ -154,6 +165,7 @@ func _build_level() -> void:
 	Visuals.platform(self, Vector3(16.4, 1, 4), Vector3(114.2, -0.5, 0))
 	Visuals.platform(self, Vector3(5.6, 1, 4), Vector3(127.2, -0.5, 0))
 	Visuals.platform(self, Vector3(20, 1, 4), Vector3(146, -0.5, 0))
+	_add_level_bounds(-5.0, 156.0, Color("8b7565"), Color("86a076"))
 	Visuals.platform(self, Vector3(3.2, 0.35, 2.5), Vector3(9.5, 0.65, 0), Color("7e6e60"))
 	for x in [3.0, 14.0, 26.0, 33.0, 43.0, 55.0, 65.0, 82.0, 95.0, 108.0, 125.0, 140.0, 149.0]:
 		var grass := GrassScript.new()
@@ -213,6 +225,31 @@ func _build_level() -> void:
 	_tutorial_label("deep_meadow", "花树草原深处 · 雨铃就在前方", Vector3(82, 2.5, -0.4))
 	Visuals.world_label(self, "小沟壑 · 助跑 + Space", Vector3(63.4, 1.50, -0.5))
 	_build_scenery()
+
+
+func _add_level_bounds(left_edge: float, right_edge: float, earth: Color, turf: Color) -> void:
+	Visuals.platform(self, Vector3(4, 1, 4), Vector3(left_edge - 2.0, -0.5, 0), earth, turf)
+	Visuals.platform(self, Vector3(4, 1, 4), Vector3(right_edge + 2.0, -0.5, 0), earth, turf)
+	for boundary_x in [left_edge - 3.85, right_edge + 3.85]:
+		var wall := StaticBody3D.new()
+		wall.add_to_group("level_boundaries")
+		wall.collision_layer = 1
+		wall.collision_mask = 0
+		wall.position = Vector3(boundary_x, 1.5, 0)
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.30, 4.0, 4.0)
+		collision.shape = shape
+		wall.add_child(collision)
+		add_child(wall)
+		Visuals.sphere(wall, 0.62, Vector3(0, -0.85, 0.55), earth.lightened(0.16), Vector3(0.60, 1.35, 0.85))
+		Visuals.sphere(wall, 0.38, Vector3(0, -0.22, 0.55), turf.lightened(0.15), Vector3(0.65, 0.65, 0.80))
+	var start_label := Visuals.world_label(self, "起点 · 安全区", Vector3(left_edge + 0.85, 1.15, -0.75))
+	var end_label := Visuals.world_label(self, "终点 · 安全区", Vector3(right_edge - 0.85, 1.15, -0.75))
+	for label in [start_label, end_label]:
+		label.font_size = 30
+		label.pixel_size = 0.006
+		label.modulate = Color("f2e5bd")
 
 
 func _tutorial_label(key: String, text: String, at: Vector3) -> void:
@@ -448,7 +485,7 @@ func perform_attack(kind: String) -> void:
 	var direction := player.facing
 	var effect_position := player.global_position + Vector3(direction * 0.95, 0.70, 0.45)
 	if kind == "kick":
-		effect_position = player.global_position + Vector3(direction * 0.82, 0.48, 0.45)
+		effect_position = player.global_position + Vector3(direction * 0.82, 0.62, 0.55)
 	elif kind == "drop_kick":
 		effect_position = player.global_position + Vector3(0, 0.18, 0.45)
 	Visuals.attack_effect(self, effect_position, kind, direction)
@@ -492,6 +529,8 @@ func _save_preferences() -> void:
 	var settings := ConfigFile.new()
 	settings.set_value("preferences", "sound", sound_enabled)
 	settings.set_value("preferences", "camera_feedback", camera_feedback_enabled)
+	settings.set_value("progress", "valley_unlocked", valley_unlocked)
+	settings.set_value("progress", "frost_unlocked", frost_unlocked)
 	settings.save("user://meadow_settings.cfg")
 
 
@@ -623,14 +662,57 @@ func continue_from_rest() -> void:
 	hud.show_message("休息好啦！嫩草光点会保护你一会儿")
 
 
+func quit_game() -> void:
+	if OS.has_feature("web"):
+		playing = false
+		player.control_enabled = false
+		hud.show_web_exit()
+		return
+	get_tree().quit()
+
+
 func start_game() -> void:
 	get_tree().paused = false
+	session_started = true
+	menu_open = false
 	playing = true
 	finished = false
 	player.control_enabled = true
 	hud.hide_overlays()
 	_update_journey()
 	hud.show_message(start_message, 3.5)
+
+
+func start_new_game() -> void:
+	if not session_started:
+		start_game()
+		return
+	autostart_meadow = true
+	if level_id == 1:
+		restart_level()
+	else:
+		go_to_meadow()
+
+
+func return_to_main_menu() -> void:
+	if not session_started or finished:
+		return
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	playing = false
+	menu_open = true
+	player.control_enabled = false
+	player.velocity = Vector3.ZERO
+	hud.show_main_menu()
+
+
+func continue_game() -> void:
+	if not menu_open:
+		return
+	menu_open = false
+	playing = true
+	player.control_enabled = true
+	hud.hide_overlays()
 
 
 func toggle_pause() -> void:
@@ -659,6 +741,12 @@ func finish_level() -> void:
 		return
 	finished = true
 	playing = false
+	if level_id == 1 and not valley_unlocked:
+		valley_unlocked = true
+		_save_preferences()
+	elif level_id == 2 and not frost_unlocked:
+		frost_unlocked = true
+		_save_preferences()
 	player.control_enabled = false
 	player.velocity = Vector3.ZERO
 	hud.set_hint("")
@@ -675,11 +763,15 @@ func finish_level() -> void:
 func result_action() -> void:
 	if level_id == 1:
 		go_to_valley()
+	elif level_id == 2:
+		go_to_frost()
 	else:
 		restart_level()
 
 
 func go_to_valley() -> void:
+	if level_id == 1 and not valley_unlocked:
+		return
 	hit_stop_serial += 1
 	Engine.time_scale = 1.0
 	get_tree().paused = false
@@ -691,6 +783,15 @@ func go_to_meadow() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func go_to_frost() -> void:
+	if not frost_unlocked:
+		return
+	hit_stop_serial += 1
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/frost_lake.tscn")
 
 
 func restart_level() -> void:

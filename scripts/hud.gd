@@ -44,7 +44,13 @@ var pause_entry: Label
 var controls_elapsed := 0.0
 var sound_button: CheckButton
 var motion_button: CheckButton
+var level_button: Button
+var frost_button: Button
 var preview_viewport: SubViewport
+var start_button: Button
+var start_continue_button: Button
+var start_quit_button: Button
+var start_description: Label
 var hud_items: Array[Control] = []
 
 
@@ -303,6 +309,8 @@ func _button(text: String, callback: Callable, primary: bool = true) -> Button:
 	button.add_theme_color_override("font_hover_color", Color("454737"))
 	button.add_theme_color_override("font_pressed_color", Color("454737"))
 	button.add_theme_color_override("font_focus_color", Color("514d3b") if primary else INK)
+	button.add_theme_color_override("font_disabled_color", Color("777e70"))
+	button.add_theme_stylebox_override("disabled", _style(Color("e7e8df"), 14, Color("d6d8cc")))
 	button.add_theme_stylebox_override("normal", _style(HONEY if primary else Color("e8ecdf"), 14))
 	button.add_theme_stylebox_override("hover", _style(Color("efdaa0") if primary else Color("f0f2e8"), 14, Color("c7cdba")))
 	button.add_theme_stylebox_override("pressed", _style(Color("d9bd75") if primary else Color("dce2d2"), 14))
@@ -314,21 +322,24 @@ func _button(text: String, callback: Callable, primary: bool = true) -> Button:
 
 
 func _build_start() -> void:
-	start_overlay = _overlay(0.28)
-	var box := _center_panel(start_overlay, Vector2(930, 420), 0)
+	start_overlay = _overlay(1.0)
+	start_overlay.color = Color("ead38a")
+	var box := _center_panel(start_overlay, Vector2(930, 510), 0)
+	var start_panel := box.get_parent() as PanelContainer
+	start_panel.add_theme_stylebox_override("panel", _style(Color("fff4d6"), 28, Color("d6bb70")))
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 36)
 	box.add_child(columns)
 	var preview_card := PanelContainer.new()
-	preview_card.custom_minimum_size = Vector2(320, 350)
-	preview_card.add_theme_stylebox_override("panel", _style(Color("e5eadb"), 22))
+	preview_card.custom_minimum_size = Vector2(320, 420)
+	preview_card.add_theme_stylebox_override("panel", _style(Color("e7cb82"), 22))
 	columns.add_child(preview_card)
 	var viewport_container := SubViewportContainer.new()
 	viewport_container.stretch = true
-	viewport_container.custom_minimum_size = Vector2(310, 335)
+	viewport_container.custom_minimum_size = Vector2(310, 405)
 	preview_card.add_child(viewport_container)
 	preview_viewport = SubViewport.new()
-	preview_viewport.size = Vector2i(310, 335)
+	preview_viewport.size = Vector2i(310, 405)
 	preview_viewport.own_world_3d = true
 	preview_viewport.transparent_bg = true
 	preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -338,7 +349,7 @@ func _build_start() -> void:
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("e5eadb")
+	env.background_color = Color("e7cb82")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("fff8e8")
 	env.ambient_light_energy = 0.75
@@ -362,7 +373,7 @@ func _build_start() -> void:
 		if animator.has_animation("idle"):
 			animator.play("idle")
 	var content := VBoxContainer.new()
-	content.custom_minimum_size = Vector2(490, 350)
+	content.custom_minimum_size = Vector2(490, 420)
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_theme_constant_override("separation", 14)
 	columns.add_child(content)
@@ -370,25 +381,26 @@ func _build_start() -> void:
 	content.add_child(eyebrow)
 	content.add_child(_label("萝小草", 48, Color("465649")))
 	content.add_child(_label(game.level_subtitle, 28, Color("9b8753")))
-	var description := _label(game.level_description, 21, Color("687365"))
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	content.add_child(description)
-	var button := _button("开始游戏" if game.touch_controls else "开始游戏  ·  Enter", func(): game.start_game())
-	button.custom_minimum_size = Vector2(490, 58)
-	content.add_child(button)
-	if game.level_id == 1:
-		var valley_button := _button("第二关 · 月蚀荆棘林", func(): game.go_to_valley(), false)
-		valley_button.custom_minimum_size = Vector2(490, 44)
-		content.add_child(valley_button)
-	else:
-		var meadow_button := _button("返回第一关 · 珍珠草原", func(): game.go_to_meadow(), false)
-		meadow_button.custom_minimum_size = Vector2(490, 44)
-		content.add_child(meadow_button)
+	start_description = _label(game.level_description, 21, Color("687365"))
+	start_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(start_description)
+	start_continue_button = _button("继续游戏" if game.touch_controls else "继续游戏  ·  Enter", func(): game.continue_game())
+	start_continue_button.custom_minimum_size = Vector2(490, 50)
+	start_continue_button.hide()
+	content.add_child(start_continue_button)
+	start_button = _button("开始游戏" if game.touch_controls else "开始游戏  ·  Enter", func(): game.start_new_game())
+	start_button.custom_minimum_size = Vector2(490, 58)
+	start_button.add_theme_stylebox_override("normal", _style(Color("ddbd60"), 14))
+	start_button.add_theme_stylebox_override("hover", _style(Color("e8cc7e"), 14, Color("bfa15c")))
+	content.add_child(start_button)
+	start_quit_button = _button("退出游戏", func(): game.quit_game(), false)
+	start_quit_button.custom_minimum_size = Vector2(490, 46)
+	content.add_child(start_quit_button)
 
 
 func _build_pause() -> void:
 	pause_overlay = _overlay(0.42)
-	var box := _center_panel(pause_overlay, Vector2(470, 535), 16)
+	var box := _center_panel(pause_overlay, Vector2(470, 600), 14)
 	var title := _label("休息一下", 36)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
@@ -405,6 +417,15 @@ func _build_pause() -> void:
 	box.add_child(separator)
 	var restart := _button("重新开始", func(): game.restart_level(), false)
 	box.add_child(restart)
+	var main_menu := _button("返回主页面", func(): game.return_to_main_menu(), false)
+	main_menu.custom_minimum_size = Vector2(390, 44)
+	box.add_child(main_menu)
+	level_button = _button("", _switch_level, false)
+	level_button.custom_minimum_size = Vector2(390, 44)
+	box.add_child(level_button)
+	frost_button = _button("第三关 · 霜月冰湖", _switch_frost, false)
+	frost_button.custom_minimum_size = Vector2(390, 44)
+	box.add_child(frost_button)
 	var shortcuts := _label("Esc  继续游戏    ·    F11  切换全屏", 16, Color("87917e"))
 	shortcuts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(shortcuts)
@@ -510,7 +531,10 @@ func show_defeat() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if start_overlay and start_overlay.visible and event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
-		game.start_game()
+		if start_continue_button.visible and not start_continue_button.disabled:
+			game.continue_game()
+		elif not start_button.disabled:
+			game.start_new_game()
 	elif pause_overlay and pause_overlay.visible and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		game.toggle_pause()
@@ -599,8 +623,30 @@ func show_start() -> void:
 	result_overlay.hide()
 	defeat_overlay.hide()
 	_show_hud(false)
+	start_continue_button.hide()
+	start_button.disabled = false
+	start_quit_button.disabled = false
+	start_button.text = "开始游戏" if game.touch_controls else "开始游戏  ·  Enter"
 	if preview_viewport:
 		preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+
+func show_main_menu() -> void:
+	show_start()
+	start_continue_button.show()
+	start_continue_button.disabled = false
+	start_continue_button.grab_focus()
+	start_button.text = "从第一关重新开始"
+
+
+func show_web_exit() -> void:
+	start_description.text = "游戏已退出。\n萝小草在草原边等你回来。"
+	start_button.text = "游戏已退出"
+	start_button.disabled = true
+	start_continue_button.disabled = true
+	start_quit_button.disabled = true
+	if preview_viewport:
+		preview_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _toggle_sound() -> void:
@@ -616,6 +662,23 @@ func _toggle_camera_feedback() -> void:
 func _update_settings() -> void:
 	sound_button.set_pressed_no_signal(game.sound_enabled)
 	motion_button.set_pressed_no_signal(game.camera_feedback_enabled)
+	level_button.disabled = game.level_id == 1 and not game.valley_unlocked
+	if game.level_id == 1 and not game.valley_unlocked:
+		level_button.text = "第二关 · 尚未解锁"
+	else:
+		level_button.text = "第二关 · 月蚀荆棘林" if game.level_id == 1 else "返回第一关 · 珍珠草原"
+	frost_button.visible = game.frost_unlocked
+
+
+func _switch_level() -> void:
+	if game.level_id == 1:
+		game.go_to_valley()
+	else:
+		game.go_to_meadow()
+
+
+func _switch_frost() -> void:
+	game.go_to_frost()
 
 
 func show_pause(visible_value: bool) -> void:
@@ -624,13 +687,20 @@ func show_pause(visible_value: bool) -> void:
 
 
 func show_result(clovers: int, nurseries: int, total: int, buds: int, total_flowers: int) -> void:
-	result_primary_button.text = ("前往第二关" if game.level_id == 1 else "再玩一次") if game.touch_controls else ("前往第二关  ·  Enter" if game.level_id == 1 else "再玩一次  ·  Enter")
+	var action_text := "再玩一次"
+	if game.level_id == 1:
+		action_text = "前往第二关"
+	elif game.level_id == 2:
+		action_text = "前往第三关"
+	if not game.touch_controls:
+		action_text += "  ·  Enter"
+	result_primary_button.text = action_text
 	result_secondary_button.visible = game.level_id == 1
 	result_stats.text = "金色三叶草  %d / %d    ·    唤醒苗圃  %d / %d\n绽放花苞  %d / %d" % [clovers, game.total_clovers, nurseries, total, buds, total_flowers]
 	for index in range(game.total_clovers):
 		result_clovers[index].filled = index < clovers
 	if clovers == game.total_clovers and nurseries == total and buds == total_flowers:
-		result_badge_label.text = "全部收集 · 月光的小明星" if game.level_id == 2 else "全部收集 · 草原的小明星"
+		result_badge_label.text = "全部收集 · 月光的小明星" if game.level_id == 2 else ("全部收集 · 极光的小明星" if game.level_id == 3 else "全部收集 · 草原的小明星")
 	elif buds < total_flowers:
 		result_badge_label.text = "还有 %d 朵花苞没有绽放 · 留意路边的粉色小花苞" % (total_flowers - buds)
 	elif nurseries < total:

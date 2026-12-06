@@ -12,29 +12,32 @@ var marker: Label3D
 var platform_color := Color("6f6054")
 var turf_color := Color("86a076")
 var dark_style := false
+var frost_style := false
 var thorns: Node3D
 
 
 func _ready() -> void:
 	add_to_group("nurseries")
-	soil = Visuals.cylinder(self, 0.74, 0.82, 0.12, Vector3(0, 0.04, 0), Color("504052") if dark_style else Color("776553"))
+	var soil_color := Color("8bb6c0") if frost_style else (Color("504052") if dark_style else Color("776553"))
+	soil = Visuals.cylinder(self, 0.74, 0.82, 0.12, Vector3(0, 0.04, 0), soil_color)
 	for index in range(7):
 		var angle := index * TAU / 7.0
-		Visuals.sphere(self, 0.11, Vector3(cos(angle) * 0.66, 0.10, sin(angle) * 0.66), Color("80738b") if dark_style else Color("9a8870"), Vector3(1.1, 0.6, 0.9))
-	if dark_style:
+		var pebble_color := Color("c6e4e2") if frost_style else (Color("80738b") if dark_style else Color("9a8870"))
+		Visuals.sphere(self, 0.11, Vector3(cos(angle) * 0.66, 0.10, sin(angle) * 0.66), pebble_color, Vector3(1.1, 0.6, 0.9))
+	if frost_style:
 		thorns = Node3D.new()
 		add_child(thorns)
 		for index in range(5):
 			var angle := index * TAU / 5.0
 			var height := 0.72 + (index % 2) * 0.24
-			var stem := Visuals.cylinder(thorns, 0.018, 0.055, height, Vector3(cos(angle) * 0.62, height * 0.50, sin(angle) * 0.52), Color("746182"))
+			var stem := Visuals.cylinder(thorns, 0.018, 0.055, height, Vector3(cos(angle) * 0.62, height * 0.50, sin(angle) * 0.52), Color("8dc8d0") if frost_style else Color("746182"))
 			stem.rotation.z = cos(angle) * 0.50
 			for thorn_index in range(2):
-				var thorn := Visuals.cylinder(thorns, 0.0, 0.055, 0.23, Vector3(cos(angle) * 0.62 + (thorn_index - 0.5) * 0.12, 0.32 + thorn_index * 0.27, sin(angle) * 0.52), Color("aa8caf"))
+				var thorn := Visuals.cylinder(thorns, 0.0, 0.055, 0.23, Vector3(cos(angle) * 0.62 + (thorn_index - 0.5) * 0.12, 0.32 + thorn_index * 0.27, sin(angle) * 0.52), Color("c5e7e4") if frost_style else Color("aa8caf"))
 				thorn.rotation.z = -0.85 if thorn_index == 0 else 0.85
-			Visuals.sphere(thorns, 0.065, Vector3(cos(angle) * 0.62, height, sin(angle) * 0.52), Color("b7a0c9"))
+			Visuals.sphere(thorns, 0.065, Vector3(cos(angle) * 0.62, height, sin(angle) * 0.52), Color("d5f0e8") if frost_style else Color("b7a0c9"))
 		var thorn_light := OmniLight3D.new()
-		thorn_light.light_color = Color("b59ad3")
+		thorn_light.light_color = Color("a1d9d7") if frost_style else Color("b59ad3")
 		thorn_light.light_energy = 0.40
 		thorn_light.omni_range = 2.4
 		thorn_light.position.y = 0.65

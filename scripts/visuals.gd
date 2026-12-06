@@ -109,7 +109,7 @@ static func platform(parent: Node3D, size: Vector3, position: Vector3, color: Co
 	return body
 
 
-static func grass_cluster(parent: Node3D, seed_value: int = 1, lush: bool = true, dark_style: bool = false) -> Node3D:
+static func grass_cluster(parent: Node3D, seed_value: int = 1, lush: bool = true, dark_style: bool = false, frost_style: bool = false) -> Node3D:
 	var root := Node3D.new()
 	parent.add_child(root)
 	var rng := RandomNumberGenerator.new()
@@ -124,7 +124,9 @@ static func grass_cluster(parent: Node3D, seed_value: int = 1, lush: bool = true
 		var width := rng.randf_range(0.065, 0.105)
 		var lean := Vector3(cos(angle) * height * 0.48, 0, sin(angle) * height * 0.35)
 		var color := Color("829a70").lightened(rng.randf_range(-0.03, 0.09))
-		if dark_style:
+		if frost_style:
+			color = Color("8eb5a8").lightened(rng.randf_range(-0.02, 0.08)) if lush else Color("a4b8ae")
+		elif dark_style:
 			color = Color("527c72").lightened(rng.randf_range(-0.03, 0.08)) if lush else Color("70766d")
 		elif not lush:
 			color = Color("b0aa8d").darkened(rng.randf_range(0.0, 0.05))
@@ -197,23 +199,55 @@ static func attack_effect(parent: Node3D, at: Vector3, kind: String, direction: 
 	parent.add_child(root)
 	root.position = at
 	if kind == "kick":
+		_kick_arc(root, 0.69, 1.14, -0.92, 1.02, Color("8f7651"), direction, 0.00)
+		_kick_arc(root, 0.78, 1.05, -0.88, 0.98, Color("fff0ad"), direction, 0.035)
+		_kick_arc(root, 0.88, 1.05, -0.80, 0.90, Color("fff9dc"), direction, 0.055)
 		for index in range(3):
-			var streak := box(root, Vector3(0.48 - index * 0.06, 0.06, 0.05), Vector3(direction * (0.12 + index * 0.14), (index - 1) * 0.12, 0), Color("e4d7b6"))
-			streak.rotation.z = direction * (index - 1) * 0.18
-		for index in range(2):
-			sphere(root, 0.09, Vector3(direction * index * 0.15, -0.18, (index - 0.5) * 0.08), Color("d8cbae"), Vector3(1.3, 0.65, 0.5))
+			var streak := box(root, Vector3(0.68 - index * 0.10, 0.10, 0.07), Vector3(direction * (-0.18 + index * 0.18), (index - 1) * 0.23, 0.075), Color("f5d98a"))
+			streak.rotation.z = direction * (index - 1) * 0.20
+			streak.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var flash := sphere(root, 0.20, Vector3(direction * 0.97, 0.10, 0.09), Color("fff8d5"), Vector3(1.65, 0.70, 0.25))
+		flash.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for index in range(4):
+			var puff := sphere(root, 0.13 + (index % 2) * 0.035, Vector3(direction * (-0.20 + index * 0.22), -0.43 + (index % 2) * 0.06, 0.04), Color("d6c39d"), Vector3(1.45, 0.70, 0.55))
+			var drift := puff.create_tween().set_parallel(true)
+			drift.tween_property(puff, "position:x", puff.position.x + direction * 0.28, 0.34)
+			drift.tween_property(puff, "position:y", puff.position.y + 0.12, 0.34)
 	else:
 		for index in range(7):
 			var angle := -0.85 + index * 0.28
 			var distance := 0.38 + (index % 3) * 0.18
 			var puff := sphere(root, 0.13 + (index % 2) * 0.035, Vector3(direction * cos(angle) * distance, sin(angle) * distance, (index % 3 - 1) * 0.09), Color("e4d7b6"), Vector3(1.45, 0.75, 0.55))
 			puff.rotation.z = angle
-	root.scale = Vector3.ONE * 0.30
-	var full_scale := 0.90 if kind == "kick" else 1.65
+	root.scale = Vector3.ONE * 0.38
+	var full_scale := 1.16 if kind == "kick" else 1.65
 	var tween := root.create_tween()
-	tween.tween_property(root, "scale", Vector3.ONE * full_scale, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(root, "scale", Vector3.ONE * 0.01, 0.17)
+	tween.tween_property(root, "scale", Vector3.ONE * full_scale, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if kind == "kick":
+		tween.tween_interval(0.10)
+	tween.tween_property(root, "scale", Vector3.ONE * 0.01, 0.22)
 	tween.tween_callback(root.queue_free)
+
+
+static func _kick_arc(parent: Node3D, inner_radius: float, outer_radius: float, start_angle: float, end_angle: float, color: Color, direction: int, z: float) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segments := 24
+	for index in range(segments):
+		var angle0 := lerpf(start_angle, end_angle, float(index) / segments)
+		var angle1 := lerpf(start_angle, end_angle, float(index + 1) / segments)
+		var inner0 := Vector3(cos(angle0) * inner_radius * direction, sin(angle0) * inner_radius, z)
+		var inner1 := Vector3(cos(angle1) * inner_radius * direction, sin(angle1) * inner_radius, z)
+		var outer0 := Vector3(cos(angle0) * outer_radius * direction, sin(angle0) * outer_radius, z)
+		var outer1 := Vector3(cos(angle1) * outer_radius * direction, sin(angle1) * outer_radius, z)
+		var points := [inner0, outer0, outer1, inner0, outer1, inner1] if direction > 0 else [inner0, outer1, outer0, inner0, inner1, outer1]
+		for point in points:
+			surface.add_vertex(point)
+	surface.generate_normals()
+	var mat := material(color)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh_node(parent, surface.commit(), Vector3.ZERO, mat)
 
 
 static func hit_effect(parent: Node3D, at: Vector3) -> void:

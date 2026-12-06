@@ -132,7 +132,12 @@ func _physics_process(delta: float) -> void:
 		game.sound.play_sfx("jump", -12.0)
 
 	var target_speed := direction * SPEED
-	velocity.x = move_toward(velocity.x, target_speed, ACCELERATION * delta)
+	var acceleration := ACCELERATION
+	if game.has_method("get_surface_acceleration"):
+		acceleration *= game.get_surface_acceleration(global_position.x)
+	velocity.x = move_toward(velocity.x, target_speed, acceleration * delta)
+	if game.has_method("get_wind_speed"):
+		velocity.x += game.get_wind_speed(global_position.x) * delta
 	if not is_on_floor():
 		velocity.y = maxf(velocity.y - GRAVITY * delta, -MAX_FALL_SPEED)
 	if drop_kicking:
