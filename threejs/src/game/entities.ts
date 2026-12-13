@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Game } from './game'
 import type { EnemyKind } from './types'
-import { cylinder, glow, hitEffect, label, sphere } from './visuals'
+import { box, cylinder, glow, hitEffect, label, sphere } from './visuals'
 
 export class Enemy {
   x: number
@@ -19,6 +19,9 @@ export class Enemy {
   spikeOpen = false
   spikeTimer = 1.4
   deathTime = 0
+  hitPulse = 0
+  hitDirection = 1
+  cracks: THREE.Group | null = null
   visual: THREE.Group
   body: THREE.Mesh
   nameLabel: ReturnType<typeof label>
@@ -32,6 +35,16 @@ export class Enemy {
     game.scene.add(this.visual)
     const color = boss ? (game.level.id === 3 ? '#a6c8d2' : '#91b5a5') : kind === 'grass' ? '#b4a364' : kind === 'dust' ? '#929b9b' : '#776454'
     this.body = sphere(this.visual, 0.48, [0, 0.50, 0], color, [1.05, 1, 0.88])
+    this.body.material = (this.body.material as THREE.MeshStandardMaterial).clone()
+    if (kind === 'shell' && !boss) {
+      this.cracks = new THREE.Group()
+      this.cracks.visible = false
+      this.visual.add(this.cracks)
+      for (let index = 0; index < 3; index++) {
+        const crack = box(this.cracks, [0.035, 0.24 - index * 0.035, 0.025], [0.16 + index * 0.09, 0.70 - index * 0.10, 0.51], '#ead9b0')
+        crack.rotation.z = -0.45 + index * 0.55
+      }
+    }
     if (boss) this.visual.scale.setScalar(1.24)
     for (const side of [-1, 1]) {
       sphere(this.visual, 0.065, [0.34, 0.59, side * 0.28], '#262521', [1, 1, 0.55])
@@ -84,6 +97,12 @@ export class Enemy {
       return
     }
     if (!this.game.isPlaying()) return
+    this.hitPulse = Math.max(0, this.hitPulse - dt)
+    const recoil = Math.sin(this.hitPulse / 0.18 * Math.PI) * this.hitDirection * 0.34
+    this.visual.position.x = this.x + recoil
+    const bodyMaterial = this.body.material as THREE.MeshStandardMaterial
+    bodyMaterial.emissive.set('#ffe9b0')
+    bodyMaterial.emissiveIntensity = this.hitPulse / 0.18 * 0.75
     this.invulnerability = Math.max(0, this.invulnerability - dt)
     this.nameLabel.visible = Math.abs(this.x - this.game.player.x) < 4.2
     if (this.phasePause > 0) {
@@ -106,7 +125,6 @@ export class Enemy {
     else this.updatePatrol(dt, difference)
     if (this.kind === 'firefly') this.visual.position.y = this.y + 0.45 + Math.sin(this.game.time * 3) * 0.16
     this.visual.rotation.y = THREE.MathUtils.lerp(this.visual.rotation.y, this.direction > 0 ? 0 : Math.PI, Math.min(1, dt * 8))
-    this.visual.position.x = this.x
     if (this.state !== 'windup' && Math.abs(this.x - this.game.player.x) < 0.85 && Math.abs(this.game.player.y - this.y) < 1.2) {
       this.game.player.takeDamage(this.x)
     }
@@ -218,9 +236,13 @@ export class Enemy {
       this.game.hud.showMessage('雨菇打开了，等收伞再后踢')
       return
     }
+    this.hitPulse = 0.18
+    this.hitDirection = this.x >= this.game.player.x ? 1 : -1
     if (this.kind === 'shell' && !this.boss && this.hits === 0) {
       this.hits = 1
       this.invulnerability = 0.75
+      if (this.cracks) this.cracks.visible = true
+      this.nameLabel.element.textContent = '硬壳 · 壳已裂，再踢一次'
       this.state = 'recover'
       this.timer = 0.85
       hitEffect(this.game.scene, [this.x, 0.7, 0.4])

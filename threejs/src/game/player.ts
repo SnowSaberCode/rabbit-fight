@@ -215,6 +215,9 @@ export class Player {
     const pulse = this.actionTimer > 0 ? Math.sin(progress * Math.PI) : 0
     this.model.position.x = THREE.MathUtils.lerp(this.model.position.x, this.x + (kicking ? this.facing * 0.25 * pulse : 0), Math.min(1, dt * 22))
     this.model.position.y = THREE.MathUtils.lerp(this.model.position.y, this.y + (kicking ? 0.12 * pulse : 0), Math.min(1, dt * 22))
+    this.model.rotation.z = THREE.MathUtils.lerp(this.model.rotation.z, kicking ? -this.facing * 0.10 * pulse : 0, Math.min(1, dt * 18))
+    const targetScale = 0.85 * (kicking ? 1 + pulse * 0.055 : 1)
+    this.model.scale.setScalar(THREE.MathUtils.lerp(this.model.scale.x, targetScale, Math.min(1, dt * 18)))
     this.mixer?.update(dt)
     if (this.action === 'hind_kick') this.play('hind_kick')
     else if (this.action === 'chew') this.play('chew')

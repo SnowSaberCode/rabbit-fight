@@ -49,6 +49,22 @@ button { font: inherit; }
   text-align: center;
   background: #f8efd7;
 }
+#hud-region {
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: 80vw;
+  padding: 8px 16px;
+  color: #68785f;
+  font-size: 14px;
+  background: rgb(240 239 216 / 88%);
+}
+#hud-region strong { font-weight: 500; color: #8d7b4d; white-space: nowrap; }
+#hud-region span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #hud-hint {
   left: 50%;
   bottom: 18px;
@@ -114,6 +130,9 @@ button { font: inherit; }
 .result-card { width: min(560px, 92vw); }
 .pause-card h2, .result-card h2, .defeat-card h2 { margin: 0; font-weight: 500; }
 .pause-card p, .result-card p, .defeat-card p { margin: 0; color: #78836f; }
+.result-badges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.result-badges span { padding: 10px 6px; border-radius: 12px; background: #ececdf; color: #7c8274; font-size: 14px; }
+.result-badges .complete { background: #e2edcf; color: #607a50; }
 
 .start-content button, .pause-card button, .result-card button, .defeat-card button {
   min-height: 48px;
@@ -203,6 +222,7 @@ button { font: inherit; }
   #hud-stats { top: 10px; left: 10px; min-width: 148px; padding: 10px 13px; font-size: 15px; }
   #hud-objectives { top: 10px; right: 10px; padding: 10px 13px; font-size: 15px; }
   #hud-message { top: 112px; }
+  #hud-region { top: 166px; font-size: 13px; }
   .touch-actions button { width: 64px; height: 64px; font-size: 16px; }
   .touch-dial { left: 14px; bottom: 14px; width: 112px; height: 112px; }
   .touch-dial-knob { width: 54px; height: 54px; }

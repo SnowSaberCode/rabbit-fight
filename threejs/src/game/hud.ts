@@ -5,6 +5,7 @@ export class HUD {
   stats: HTMLDivElement
   objectives: HTMLDivElement
   message: HTMLDivElement
+  region: HTMLDivElement
   hint: HTMLDivElement
   start: HTMLDivElement
   pause: HTMLDivElement
@@ -25,8 +26,10 @@ export class HUD {
     this.stats = this.panel('hud-stats')
     this.objectives = this.panel('hud-objectives')
     this.message = this.panel('hud-message')
+    this.region = this.panel('hud-region')
     this.hint = this.panel('hud-hint')
     this.message.style.display = 'none'
+    this.region.style.display = 'none'
     this.hint.style.display = 'none'
     this.start = this.overlay('start-overlay')
     this.pause = this.overlay('pause-overlay')
@@ -240,6 +243,12 @@ export class HUD {
     this.game.messageTimer = duration
   }
 
+  showRegion(name: string, goal: string): void {
+    this.region.innerHTML = `<strong>${name}</strong><span>${goal}</span>`
+    this.region.style.display = ''
+    this.game.regionTimer = 3.4
+  }
+
   showHint(text: string): void {
     this.hint.textContent = text
     this.hint.style.display = text ? '' : 'none'
@@ -282,11 +291,23 @@ export class HUD {
     const card = document.createElement('div')
     card.className = 'result-card'
     const title = document.createElement('h2')
-    title.textContent = '雨铃响啦！'
+    const allComplete = this.game.clovers === 5 && this.game.grownNurseries === 6 && this.game.openedBuds === this.game.level.budTotal
+    title.textContent = allComplete && this.game.level.id === 1 ? '草原全收集！' : '雨铃响啦！'
     const subtitle = document.createElement('p')
     subtitle.textContent = this.game.level.resultSubtitle
-    const stats = document.createElement('p')
-    stats.textContent = `三叶草 ${this.game.clovers} / 5 · 苗圃 ${this.game.grownNurseries} / 6 · 花苞 ${this.game.openedBuds} / ${this.game.level.budTotal}`
+    const stats = document.createElement('div')
+    stats.className = 'result-badges'
+    const badges = [
+      { label: '三叶草', value: this.game.clovers, total: 5 },
+      { label: '苗圃', value: this.game.grownNurseries, total: 6 },
+      { label: '花苞', value: this.game.openedBuds, total: this.game.level.budTotal },
+    ]
+    badges.forEach(({ label, value, total }) => {
+      const badge = document.createElement('span')
+      badge.className = value === total ? 'complete' : ''
+      badge.textContent = `${value === total ? '✓ ' : ''}${label} ${value} / ${total}`
+      stats.append(badge)
+    })
     const next = this.button(this.game.level.id === 1 ? '进入第二关' : this.game.level.id === 2 ? '进入第三关' : this.game.level.id === 3 ? '进入第四关' : '再玩一次', () => this.game.resultAction(), true)
     const restart = this.button('重玩本关', () => this.game.restartLevel())
     card.append(title, subtitle, stats, next, restart)

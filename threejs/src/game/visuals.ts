@@ -167,6 +167,8 @@ export function grass(parent: THREE.Object3D, x: number, y: number, color = '#7d
       const leaf = sphere(root, 0.12, [Math.cos(angle) * 0.16, 0.23, Math.sin(angle) * 0.12 + 0.03], lightColor, [1.35, 0.65, 0.40])
       leaf.rotation.z = Math.cos(angle) * 0.55
     }
+    const blossom = flower(root, -0.36, 0, '#f5efdb')
+    blossom.scale.setScalar(0.55)
   }
   return root
 }
@@ -188,6 +190,26 @@ export function flower(parent: THREE.Object3D, x: number, y: number, color = '#e
   sphere(root, 0.072, [0, 0.50, 0.045], '#f5cf67', [1, 1, 0.55])
   sphere(root, 0.024, [-0.018, 0.525, 0.095], '#fff2b8', [1, 1, 0.35])
   return root
+}
+
+export function flowerBud(parent: THREE.Object3D, x: number, y: number, color: string): { root: THREE.Group, bud: THREE.Group, blossom: THREE.Group } {
+  const root = new THREE.Group()
+  root.position.set(x, y, 0)
+  parent.add(root)
+  const bud = new THREE.Group()
+  root.add(bud)
+  cylinder(bud, 0.025, 0.045, 0.62, [0, 0.31, 0], '#789266')
+  for (const side of [-1, 1]) {
+    const leaf = sphere(bud, 0.18, [side * 0.16, 0.25, 0], '#9eb382', [1.35, 0.48, 0.62])
+    leaf.rotation.z = side * 0.46
+  }
+  sphere(bud, 0.20, [0, 0.65, 0], '#b9c68f', [0.82, 1.12, 0.82])
+  sphere(bud, 0.12, [0, 0.76, 0.03], color, [0.80, 0.80, 0.75])
+  const blossom = new THREE.Group()
+  root.add(blossom)
+  flower(blossom, 0, 0.15, color)
+  blossom.visible = false
+  return { root, bud, blossom }
 }
 
 export function clover(parent: THREE.Object3D, at: THREE.Vector3Tuple): THREE.Group {
@@ -234,6 +256,8 @@ export function hitEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, color 
   root.position.set(...at)
   parent.add(root)
   const flash = glow(root, [0, 0, -0.1], color, 1.1, 0.65)
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.035, 6, 32), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }))
+  root.add(ring)
   const particles: THREE.Mesh[] = []
   for (let i = 0; i < 7; i++) {
     const angle = i * Math.PI * 2 / 7
@@ -248,6 +272,8 @@ export function hitEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, color 
     const t = (performance.now() - start) / 1000
     root.scale.setScalar(0.7 + t * 2.2)
     root.rotation.z = t * 1.8
+    ring.scale.setScalar(1 + t * 5)
+    ;(ring.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 - t * 2.5)
     particles.forEach((particle) => { (particle.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t * 2.4) })
     ;(flash.material as THREE.SpriteMaterial).opacity = Math.max(0, 0.65 - t * 1.6)
     if (t < 0.44) requestAnimationFrame(animate)
@@ -269,6 +295,10 @@ export function kickEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, direc
     arcs.push(arc)
   }
   const flash = glow(root, [direction * 0.58, 0.02, -0.12], '#ffe499', 1.45, 0.55)
+  const impactRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 6, 28), new THREE.MeshBasicMaterial({ color: '#fff4c7', transparent: true, depthWrite: false }))
+  impactRing.position.set(direction * 0.68, 0.02, 0.10)
+  root.add(impactRing)
+  arcs.push(impactRing)
   for (let i = 0; i < 4; i++) {
     const particle = new THREE.Mesh(new THREE.OctahedronGeometry(0.07 + i * 0.008, 0), new THREE.MeshBasicMaterial({ color: '#fff0b3', transparent: true }))
     particle.position.set(direction * (0.65 + i * 0.13), (i - 1.5) * 0.19, 0.08)
@@ -280,6 +310,7 @@ export function kickEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, direc
     const t = (performance.now() - start) / 1000
     const scale = 0.82 + t * 1.25
     root.scale.set(direction * scale, scale, scale)
+    impactRing.scale.setScalar(1 + t * 5)
     arcs.forEach((arc) => { (arc.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t * 2.5) })
     ;(flash.material as THREE.SpriteMaterial).opacity = Math.max(0, 0.55 - t * 1.5)
     if (t < 0.40) requestAnimationFrame(animate)
