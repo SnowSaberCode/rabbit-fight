@@ -1,0 +1,297 @@
+import * as THREE from 'three'
+import type { Game } from './game'
+import type { EnemyKind } from './types'
+import { cylinder, hitEffect, label, sphere } from './visuals'
+
+export class Enemy {
+  x: number
+  y = 0.08
+  direction = 1
+  state = 'patrol'
+  timer = 0
+  defeated = false
+  hits = 0
+  invulnerability = 0
+  phasePause = 0
+  attackCooldown = 1.5
+  attackCharge = 0
+  dashTime = 0
+  spikeOpen = false
+  spikeTimer = 1.4
+  deathTime = 0
+  visual: THREE.Group
+  body: THREE.Mesh
+  nameLabel: ReturnType<typeof label>
+  warning: ReturnType<typeof label>
+  spikes: THREE.Object3D[] = []
+
+  constructor(public game: Game, public kind: EnemyKind, x: number, public left: number, public right: number, public boss = false) {
+    this.x = x
+    this.visual = new THREE.Group()
+    this.visual.position.set(x, this.y, 0)
+    game.scene.add(this.visual)
+    const color = boss ? (game.level.id === 3 ? '#a6c8d2' : '#91b5a5') : kind === 'grass' ? '#b4a364' : kind === 'dust' ? '#929b9b' : '#776454'
+    this.body = sphere(this.visual, 0.48, [0, 0.50, 0], color, [1.05, 1, 0.88])
+    for (const side of [-1, 1]) sphere(this.visual, 0.065, [0.34, 0.59, side * 0.28], '#262521', [1, 1, 0.55])
+    if (kind === 'shell' || boss) {
+      sphere(this.visual, 0.58, [-0.13, 0.60, -0.05], color, [1.05, 1, 1])
+      const count = boss ? (game.level.id === 3 ? 6 : 3) : 4
+      for (let i = 0; i < count; i++) {
+        const shard = cylinder(this.visual, 0.02, 0.10, 0.40, [-0.4 + i * 0.20, 1.02 + (i % 2) * 0.08, 0.10], '#d3e9e8')
+        shard.rotation.z = -0.3 + i * 0.16
+        this.spikes.push(shard)
+      }
+    } else if (kind === 'mushroom') {
+      sphere(this.visual, 0.55, [0, 0.72, 0], '#a2c7c3', [1.2, 0.58, 1])
+      for (let i = 0; i < 7; i++) {
+        const angle = i * Math.PI * 2 / 7
+        const spike = cylinder(this.visual, 0, 0.08, 0.45, [Math.cos(angle) * 0.44, 0.80, Math.sin(angle) * 0.32], '#d9eeea')
+        spike.rotation.z = Math.cos(angle) * 0.70
+        spike.visible = false
+        this.spikes.push(spike)
+      }
+    } else if (kind === 'firefly') {
+      for (const side of [-1, 1]) {
+        const wing = sphere(this.visual, 0.28, [-0.06, 0.65, side * 0.42], '#d8d0e8', [1.25, 0.50, 0.85])
+        wing.rotation.x = side * 0.45
+      }
+    } else if (kind === 'grass') {
+      for (let i = 0; i < 7; i++) {
+        const angle = i * Math.PI * 2 / 7
+        const blade = cylinder(this.visual, 0, 0.09, 0.65, [Math.cos(angle) * 0.28, 0.94, Math.sin(angle) * 0.20], '#c8b675')
+        blade.rotation.z = Math.cos(angle) * 0.55
+      }
+    }
+    const title = boss ? (game.level.id === 3 ? '霜星守望者 · 冰甲 0 / 6' : '雨瞳苔灵 · 雨甲 0 / 3') : kind === 'grass' ? '草团 · 冲撞' : kind === 'dust' ? '尘团 · 吐尘球' : kind === 'shell' ? '硬壳 · 后踢两次' : kind === 'mushroom' ? '雨菇团 · 收伞后踢' : '雷萤 · 预警冲刺'
+    this.nameLabel = label(this.visual, title, [0, boss ? 2.25 : 1.65, 0], '#f0e4c4', boss ? 18 : 14)
+    this.warning = label(this.visual, '!', [0, 1.30, 0], '#ead79c', 26)
+    this.warning.visible = false
+  }
+
+  update(dt: number): void {
+    if (this.defeated) {
+      this.deathTime += dt
+      this.visual.scale.multiplyScalar(Math.max(0.01, 1 - dt * 5))
+      if (this.deathTime > 0.5) this.visual.visible = false
+      return
+    }
+    if (!this.game.isPlaying()) return
+    this.invulnerability = Math.max(0, this.invulnerability - dt)
+    this.nameLabel.visible = Math.abs(this.x - this.game.player.x) < 4.2
+    if (this.phasePause > 0) {
+      this.phasePause -= dt
+      this.attackCharge = 0
+      this.warning.visible = false
+      return
+    }
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt)
+    this.spikeTimer -= dt
+    if (this.kind === 'mushroom' && this.spikeTimer <= 0) {
+      this.spikeOpen = !this.spikeOpen
+      this.spikeTimer = this.spikeOpen ? 1.1 : 1.6
+      this.spikes.forEach((spike) => { spike.visible = this.spikeOpen })
+      this.warning.visible = this.spikeOpen
+    }
+    const difference = this.game.player.x - this.x
+    if (this.boss) this.updateBossAttacks(dt, difference)
+    else if (this.kind === 'firefly') this.updateFirefly(dt, difference)
+    else this.updatePatrol(dt, difference)
+    if (this.kind === 'firefly') this.visual.position.y = this.y + 0.45 + Math.sin(this.game.time * 3) * 0.16
+    this.visual.rotation.y = THREE.MathUtils.lerp(this.visual.rotation.y, this.direction > 0 ? 0 : Math.PI, Math.min(1, dt * 8))
+    this.visual.position.x = this.x
+    if (this.state !== 'windup' && Math.abs(this.x - this.game.player.x) < 0.85 && Math.abs(this.game.player.y - this.y) < 1.2) {
+      this.game.player.takeDamage(this.x)
+    }
+  }
+
+  private updatePatrol(dt: number, difference: number): void {
+    if (this.state === 'windup') {
+      this.timer -= dt
+      if (this.timer <= 0) {
+        this.state = 'charge'
+        this.timer = 0.32
+        this.warning.visible = false
+      }
+      return
+    }
+    if (this.state === 'charge') {
+      this.x += this.direction * (this.kind === 'grass' ? 3.1 : 1.8) * dt
+      this.timer -= dt
+      if (this.timer <= 0) {
+        this.state = 'recover'
+        this.timer = 0.65
+      }
+      return
+    }
+    if (this.state === 'recover') {
+      this.timer -= dt
+      if (this.timer <= 0) this.state = 'patrol'
+      return
+    }
+    if (this.kind === 'dust' && this.attackCooldown <= 0 && Math.abs(difference) > 2.2 && Math.abs(difference) < 6.4) {
+      this.game.spawnWave(this.x + Math.sign(difference) * 0.6, 0.55, Math.sign(difference), false)
+      this.attackCooldown = 2.7
+    }
+    if (Math.abs(difference) < 2.8) {
+      this.state = 'windup'
+      this.timer = 0.48
+      this.direction = Math.sign(difference) || this.direction
+      this.warning.visible = true
+    } else {
+      this.x += this.direction * 0.85 * dt
+    }
+    this.clampPatrol()
+  }
+
+  private updateFirefly(dt: number, difference: number): void {
+    if (this.dashTime > 0) {
+      this.dashTime -= dt
+      this.x += this.direction * 6 * dt
+      if (this.dashTime <= 0) {
+        this.state = 'recover'
+        this.timer = 0.7
+      }
+      return
+    }
+    if (this.state === 'windup') {
+      this.timer -= dt
+      if (this.timer <= 0) {
+        this.dashTime = 0.42
+        this.state = 'charge'
+        this.warning.visible = false
+      }
+      return
+    }
+    if (this.state === 'recover') {
+      this.timer -= dt
+      if (this.timer <= 0) this.state = 'patrol'
+      return
+    }
+    this.x += this.direction * 0.7 * dt
+    this.clampPatrol()
+    if (this.attackCooldown <= 0 && Math.abs(difference) < 5.5) {
+      this.direction = Math.sign(difference) || 1
+      this.state = 'windup'
+      this.timer = 0.65
+      this.warning.visible = true
+      this.attackCooldown = 3.2
+    }
+  }
+
+  private updateBossAttacks(dt: number, difference: number): void {
+    const threshold = this.game.level.id === 3 ? 2 : 1
+    if (this.attackCharge > 0) {
+      this.attackCharge -= dt
+      if (this.attackCharge <= 0) {
+        const elevated = this.hits >= threshold && this.game.waveSerial++ % 2 === 1
+        this.game.spawnWave(this.x + this.direction * 0.8, 0.24, this.direction, elevated)
+      }
+    } else if (this.attackCooldown <= 0 && Math.abs(difference) < 7) {
+      this.attackCharge = 0.85
+      this.attackCooldown = this.hits < threshold ? 3.0 : 2.35
+      this.direction = Math.sign(difference) || -1
+    }
+    if (this.hits >= threshold && this.attackCooldown <= 0.2 && this.game.strikeCooldown <= 0) {
+      this.game.spawnStrike(this.game.player.x)
+      this.game.strikeCooldown = this.game.level.id === 3 ? 3.0 : 2.4
+    }
+    this.updatePatrol(dt, difference)
+  }
+
+  private clampPatrol(): void {
+    if (this.x <= this.left) this.direction = 1
+    else if (this.x >= this.right) this.direction = -1
+    this.x = THREE.MathUtils.clamp(this.x, this.left, this.right)
+  }
+
+  receiveAttack(): void {
+    if (this.defeated || this.invulnerability > 0) return
+    if (this.kind === 'mushroom' && this.spikeOpen) {
+      this.game.hud.showMessage('雨菇打开了，等收伞再后踢')
+      return
+    }
+    if (this.kind === 'shell' && !this.boss && this.hits === 0) {
+      this.hits = 1
+      this.invulnerability = 0.75
+      this.state = 'recover'
+      this.timer = 0.85
+      hitEffect(this.game.scene, [this.x, 0.7, 0.4])
+      this.game.hud.showMessage('硬壳裂开了，再后踢一次')
+      return
+    }
+    if (!this.boss) {
+      this.defeated = true
+      return
+    }
+    this.hits++
+    this.invulnerability = 0.75
+    this.phasePause = 1.0
+    this.state = 'recover'
+    this.timer = 0.85
+    hitEffect(this.game.scene, [this.x, 0.8, 0.5])
+    const shard = this.spikes.pop()
+    if (shard) shard.visible = false
+    const required = this.game.level.id === 3 ? 6 : 3
+    this.nameLabel.element.textContent = `${this.game.level.id === 3 ? '霜星守望者' : '雨瞳苔灵'} · ${this.hits} / ${required}`
+    if (this.hits === (this.game.level.id === 3 ? 2 : 1)) {
+      this.game.hud.showMessage('第二阶段：留意落雷！')
+    } else if (this.hits === (this.game.level.id === 3 ? 4 : 2)) {
+      this.game.openBossArena()
+      this.x = this.game.level.id === 3 ? 216 : 234
+      this.left = this.x - 2
+      this.right = this.x + 3
+    } else if (this.hits >= required) {
+      this.defeated = true
+      this.game.hud.showMessage('守卫安静下来了，去踢响雨铃吧！')
+    } else {
+      this.game.hud.showMessage(`还需要 ${required - this.hits} 次后踢`)
+    }
+  }
+}
+
+export class Wave {
+  constructor(public game: Game, public x: number, public y: number, public direction: number, public elevated: boolean) {
+    const color = elevated ? '#b2b5d4' : '#9ec8d3'
+    this.visual = sphere(game.scene, 0.24, [x, y + (elevated ? 0.62 : 0), 0.15], color, [2.6, 0.55, 0.8])
+  }
+  visual: THREE.Mesh
+  life = 3
+  update(dt: number): boolean {
+    if (!this.game.isPlaying()) return true
+    this.life -= dt
+    this.x += this.direction * 4.0 * dt
+    this.visual.position.x = this.x
+    const inHeight = this.elevated ? this.game.player.y > 0.48 : this.game.player.y < 0.82
+    if (inHeight && Math.abs(this.game.player.x - this.x) < 0.60) {
+      this.game.player.takeDamage(this.x)
+      this.game.scene.remove(this.visual)
+      return true
+    }
+    if (this.life <= 0) this.game.scene.remove(this.visual)
+    return this.life <= 0
+  }
+}
+
+export class Strike {
+  age = 0
+  visual: THREE.Group
+  constructor(public game: Game, public x: number) {
+    this.visual = new THREE.Group()
+    this.visual.position.set(x, 0.12, 0.20)
+    game.scene.add(this.visual)
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.045, 6, 32), new THREE.MeshBasicMaterial({ color: '#ead78d' }))
+    ring.rotation.x = Math.PI / 2
+    this.visual.add(ring)
+    label(this.visual, '落雷 · 躲开', [0, 0.85, 0], '#f1dfa5', 15)
+  }
+  update(dt: number): boolean {
+    if (!this.game.isPlaying()) return true
+    this.age += dt
+    this.visual.scale.setScalar(1 + Math.sin(this.age * 24) * 0.12)
+    if (this.age >= 0.95) {
+      if (Math.abs(this.game.player.x - this.x) < 0.72 && this.game.player.y < 1.25) this.game.player.takeDamage(this.x)
+      return true
+    }
+    return false
+  }
+}

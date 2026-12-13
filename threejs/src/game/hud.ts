@@ -1,0 +1,315 @@
+import type { Game } from './game'
+
+export class HUD {
+  root: HTMLDivElement
+  stats: HTMLDivElement
+  objectives: HTMLDivElement
+  message: HTMLDivElement
+  hint: HTMLDivElement
+  start: HTMLDivElement
+  pause: HTMLDivElement
+  result: HTMLDivElement
+  defeat: HTMLDivElement
+  quit: HTMLDivElement
+  touch: HTMLDivElement
+  continueButton: HTMLButtonElement
+  soundButton: HTMLButtonElement
+  valleyButton: HTMLButtonElement
+  frostButton: HTMLButtonElement
+  rainButton: HTMLButtonElement
+  private listeners: Array<() => void> = []
+
+  constructor(public game: Game) {
+    this.root = document.createElement('div')
+    this.root.id = 'hud-root'
+    this.stats = this.panel('hud-stats')
+    this.objectives = this.panel('hud-objectives')
+    this.message = this.panel('hud-message')
+    this.hint = this.panel('hud-hint')
+    this.message.style.display = 'none'
+    this.hint.style.display = 'none'
+    this.start = this.overlay('start-overlay')
+    this.pause = this.overlay('pause-overlay')
+    this.result = this.overlay('result-overlay')
+    this.defeat = this.overlay('defeat-overlay')
+    this.quit = this.overlay('quit-overlay')
+    this.continueButton = document.createElement('button')
+    this.soundButton = document.createElement('button')
+    this.valleyButton = document.createElement('button')
+    this.frostButton = document.createElement('button')
+    this.rainButton = document.createElement('button')
+    this.buildStart()
+    this.buildPause()
+    this.touch = this.buildTouch()
+    this.updateStats()
+    this.updateObjectives()
+    document.body.append(this.root)
+  }
+
+  private panel(id: string): HTMLDivElement {
+    const element = document.createElement('div')
+    element.id = id
+    element.className = 'hud-panel'
+    this.root.append(element)
+    return element
+  }
+
+  private overlay(id: string): HTMLDivElement {
+    const element = document.createElement('div')
+    element.id = id
+    element.className = 'menu-overlay'
+    element.style.display = 'none'
+    this.root.append(element)
+    return element
+  }
+
+  private button(text: string, callback: () => void, primary = false): HTMLButtonElement {
+    const button = document.createElement('button')
+    button.textContent = text
+    button.className = primary ? 'primary' : 'secondary'
+    const listener = (event: Event) => {
+      event.preventDefault()
+      callback()
+    }
+    button.addEventListener('click', listener)
+    this.listeners.push(() => button.removeEventListener('click', listener))
+    return button
+  }
+
+  private buildStart(): void {
+    const card = document.createElement('div')
+    card.className = 'start-card'
+    const preview = document.createElement('div')
+    preview.className = 'start-preview'
+    const previewImage = document.createElement('img')
+    previewImage.src = `${import.meta.env.BASE_URL}assets/models/preview.png`
+    previewImage.alt = '萝小草'
+    preview.append(previewImage)
+    const content = document.createElement('div')
+    content.className = 'start-content'
+    const eyebrow = document.createElement('p')
+    eyebrow.textContent = this.game.level.tagline
+    const title = document.createElement('h1')
+    title.textContent = '萝小草'
+    const subtitle = document.createElement('h2')
+    subtitle.textContent = this.game.level.title
+    const description = document.createElement('p')
+    description.textContent = this.game.level.description
+    const startButton = this.button('开始游戏 · Enter', () => this.game.startNewGame(), true)
+    this.continueButton = this.button('继续游戏 · Enter', () => this.game.continueGame(), true)
+    this.continueButton.style.display = 'none'
+    const quitButton = this.button('退出游戏', () => this.game.quitGame())
+    content.append(eyebrow, title, subtitle, description, this.continueButton, startButton, quitButton)
+    card.append(preview, content)
+    this.start.append(card)
+  }
+
+  private buildPause(): void {
+    const card = document.createElement('div')
+    card.className = 'pause-card'
+    const title = document.createElement('h2')
+    title.textContent = '休息一下'
+    const subtitle = document.createElement('p')
+    subtitle.textContent = '萝小草在草原边等你回来'
+    const resume = this.button('继续游戏', () => this.game.togglePause(), true)
+    this.soundButton = this.button('', () => {
+      this.game.soundEnabled = !this.game.soundEnabled
+      this.game.savePreferences()
+      this.updateSettings()
+    })
+    const motion = this.button('镜头反馈', () => {
+      this.game.cameraFeedback = !this.game.cameraFeedback
+      this.game.savePreferences()
+    })
+    const restart = this.button('重新开始', () => this.game.restartLevel())
+    const main = this.button('返回主页面', () => this.game.returnToMainMenu())
+    const level = this.button('第一关 · 珍珠草原', () => this.game.goToMeadow())
+    this.valleyButton = this.button('', () => this.game.goToValley())
+    this.frostButton = this.button('', () => this.game.goToFrost())
+    this.rainButton = this.button('', () => this.game.goToRain())
+    const note = document.createElement('p')
+    note.textContent = 'Esc 继续游戏 · F11 切换全屏'
+    card.append(title, subtitle, resume, this.soundButton, motion, restart, main, level, this.valleyButton, this.frostButton, this.rainButton, note)
+    this.pause.append(card)
+  }
+
+  private buildTouch(): HTMLDivElement {
+    const root = document.createElement('div')
+    root.id = 'touch-controls'
+    const dial = document.createElement('div')
+    dial.className = 'touch-dial'
+    dial.setAttribute('aria-label', '移动转盘')
+    const knob = document.createElement('div')
+    knob.className = 'touch-dial-knob'
+    dial.append(knob)
+    let dialPointer: number | null = null
+    const move = (event: PointerEvent) => {
+      if (dialPointer !== event.pointerId) return
+      event.preventDefault()
+      const bounds = dial.getBoundingClientRect()
+      const offset = Math.max(-42, Math.min(42, event.clientX - bounds.left - bounds.width / 2))
+      knob.style.transform = `translateX(${offset}px)`
+      this.game.setTouchMove(Math.abs(offset) < 8 ? 0 : offset / 42)
+    }
+    const down = (event: PointerEvent) => {
+      event.preventDefault()
+      dialPointer = event.pointerId
+      dial.setPointerCapture(event.pointerId)
+      move(event)
+    }
+    const up = (event: PointerEvent) => {
+      if (dialPointer !== event.pointerId) return
+      dialPointer = null
+      knob.style.transform = ''
+      this.game.setTouchMove(0)
+    }
+    dial.addEventListener('pointerdown', down)
+    dial.addEventListener('pointermove', move)
+    dial.addEventListener('pointerup', up)
+    dial.addEventListener('pointercancel', up)
+    this.listeners.push(() => {
+      dial.removeEventListener('pointerdown', down)
+      dial.removeEventListener('pointermove', move)
+      dial.removeEventListener('pointerup', up)
+      dial.removeEventListener('pointercancel', up)
+    })
+    const actions = document.createElement('div')
+    actions.className = 'touch-actions'
+    actions.append(
+      this.touchButton('吃草', 'interact'),
+      this.touchButton('后踢', 'kick'),
+      this.touchButton('跳跃', 'jump'),
+      this.touchButton('施肥\n下踢', 'poop'),
+      this.touchButton('Ⅱ', 'pause'),
+    )
+    root.append(dial, actions)
+    this.root.append(root)
+    return root
+  }
+
+  private touchButton(text: string, action: string): HTMLButtonElement {
+    const button = document.createElement('button')
+    button.textContent = text
+    button.dataset.action = action
+    const down = (event: PointerEvent) => {
+      event.preventDefault()
+      this.game.setTouchAction(action, true)
+    }
+    const up = (event: PointerEvent) => {
+      event.preventDefault()
+      this.game.setTouchAction(action, false)
+    }
+    button.addEventListener('pointerdown', down)
+    button.addEventListener('pointerup', up)
+    button.addEventListener('pointercancel', up)
+    button.addEventListener('pointerleave', up)
+    this.listeners.push(() => {
+      button.removeEventListener('pointerdown', down)
+      button.removeEventListener('pointerup', up)
+      button.removeEventListener('pointercancel', up)
+      button.removeEventListener('pointerleave', up)
+    })
+    return button
+  }
+
+  updateStats(): void {
+    this.stats.innerHTML = `<strong>萝小草</strong><br>${'♥'.repeat(this.game.player.health)}${'♡'.repeat(Math.max(0, 3 - this.game.player.health))}<br><span>饱饱 ${'●'.repeat(this.game.player.fullness)}${'○'.repeat(Math.max(0, 3 - this.game.player.fullness))}</span>`
+  }
+
+  updateObjectives(): void {
+    this.objectives.innerHTML = `✿ ${this.game.clovers} / 5　🌱 ${this.game.grownNurseries} / 6`
+  }
+
+  updateSettings(): void {
+    this.soundButton.textContent = this.game.soundEnabled ? '声音：开启' : '声音：关闭'
+    const levels = [
+      { button: this.valleyButton, unlocked: this.game.valleyUnlocked, title: '第二关 · 月蚀荆棘林', requirement: '完成第一关解锁' },
+      { button: this.frostButton, unlocked: this.game.frostUnlocked, title: '第三关 · 霜星洞窟', requirement: '完成第二关解锁' },
+      { button: this.rainButton, unlocked: this.game.rainUnlocked, title: '第四关 · 雨啸泽国', requirement: '完成第三关解锁' },
+    ]
+    levels.forEach(({ button, unlocked, title, requirement }) => {
+      button.textContent = unlocked ? title : `${title} · 未解锁`
+      button.title = unlocked ? '' : requirement
+      button.disabled = !unlocked
+    })
+  }
+
+  showMessage(text: string, duration = 2.2): void {
+    this.message.textContent = text
+    this.message.style.display = ''
+    this.game.messageTimer = duration
+  }
+
+  showHint(text: string): void {
+    this.hint.textContent = text
+    this.hint.style.display = text ? '' : 'none'
+  }
+
+  hideOverlays(): void {
+    this.start.style.display = 'none'
+    this.pause.style.display = 'none'
+    this.result.style.display = 'none'
+    this.defeat.style.display = 'none'
+    this.quit.style.display = 'none'
+  }
+
+  showQuit(): void {
+    this.hideOverlays()
+    const card = document.createElement('div')
+    card.className = 'pause-card'
+    const title = document.createElement('h2')
+    title.textContent = '游戏已退出'
+    const note = document.createElement('p')
+    note.textContent = '萝小草在草原边等你回来。'
+    const back = this.button('返回开始页', () => this.showStart(this.game.sessionStarted), true)
+    card.append(title, note, back)
+    this.quit.replaceChildren(card)
+    this.quit.style.display = ''
+  }
+
+  showStart(continueAvailable: boolean): void {
+    this.hideOverlays()
+    this.continueButton.style.display = continueAvailable ? '' : 'none'
+    this.start.style.display = ''
+  }
+
+  showPause(): void {
+    this.updateSettings()
+    this.pause.style.display = ''
+  }
+
+  showResult(): void {
+    const card = document.createElement('div')
+    card.className = 'result-card'
+    const title = document.createElement('h2')
+    title.textContent = '雨铃响啦！'
+    const subtitle = document.createElement('p')
+    subtitle.textContent = this.game.level.resultSubtitle
+    const stats = document.createElement('p')
+    stats.textContent = `三叶草 ${this.game.clovers} / 5 · 苗圃 ${this.game.grownNurseries} / 6 · 花苞 ${this.game.openedBuds} / ${this.game.level.budTotal}`
+    const next = this.button(this.game.level.id === 1 ? '进入第二关' : this.game.level.id === 2 ? '进入第三关' : this.game.level.id === 3 ? '进入第四关' : '再玩一次', () => this.game.resultAction(), true)
+    const restart = this.button('重玩本关', () => this.game.restartLevel())
+    card.append(title, subtitle, stats, next, restart)
+    this.result.replaceChildren(card)
+    this.result.style.display = ''
+  }
+
+  showDefeat(): void {
+    const card = document.createElement('div')
+    card.className = 'defeat-card'
+    const title = document.createElement('h2')
+    title.textContent = '萝小草累趴啦……'
+    const note = document.createElement('p')
+    note.textContent = '三叶草、花苞和已唤醒的苗圃都会保留'
+    const continueButton = this.button('从检查点继续', () => this.game.continueFromRest(), true)
+    const restart = this.button('重新开始本关', () => this.game.restartLevel())
+    card.append(title, note, continueButton, restart)
+    this.defeat.replaceChildren(card)
+    this.defeat.style.display = ''
+  }
+
+  dispose(): void {
+    this.listeners.forEach((off) => off())
+    this.root.remove()
+  }
+}

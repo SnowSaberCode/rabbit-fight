@@ -133,9 +133,14 @@ func _physics_process(delta: float) -> void:
 
 	var target_speed := direction * SPEED
 	var acceleration := ACCELERATION
-	if game.has_method("get_surface_acceleration"):
+	if game.has_method("get_movement_acceleration"):
+		acceleration = ACCELERATION * game.get_movement_acceleration(self)
+	elif game.has_method("get_surface_acceleration"):
 		acceleration *= game.get_surface_acceleration(global_position.x)
-	velocity.x = move_toward(velocity.x, target_speed, acceleration * delta)
+	if game.has_method("get_movement_friction") and is_zero_approx(direction):
+		velocity.x = move_toward(velocity.x, 0.0, game.get_movement_friction(self) * delta)
+	else:
+		velocity.x = move_toward(velocity.x, target_speed, acceleration * delta)
 	if game.has_method("get_wind_speed"):
 		velocity.x += game.get_wind_speed(global_position.x) * delta
 	if not is_on_floor():
@@ -169,7 +174,7 @@ func _update_action(delta: float) -> void:
 	if attack_pending and action_elapsed >= 0.16:
 		attack_pending = false
 		game.perform_attack("kick")
-		game.sound.play_sfx("kick", -9.0)
+		game.sound.play_sfx("kick", -6.0)
 	if action_timer > 0.0:
 		return
 	match action:

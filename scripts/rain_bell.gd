@@ -41,7 +41,12 @@ func receive_attack(attack_kind: String) -> void:
 	if rung:
 		return
 	if is_instance_valid(guard) and not guard.defeated:
-		game.hud.show_message("先用六次后踢击碎守望者冰甲" if frost_style else "先用 K 后踢三次，让硬壳长老安静下来")
+		if frost_style:
+			game.hud.show_message("先用六次后踢击碎守望者冰甲")
+		elif game.level_id == 4:
+			game.hud.show_message("先用三次后踢安抚雨瞳苔灵")
+		else:
+			game.hud.show_message("先用 K 后踢三次，让硬壳长老安静下来")
 		return
 	rung = true
 	direction_label.hide()

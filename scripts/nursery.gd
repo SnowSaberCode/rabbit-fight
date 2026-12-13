@@ -80,14 +80,13 @@ func try_fertilize(_poop_position: Vector3) -> bool:
 	soil.material_override = Visuals.material(Color("4f4438"))
 	Visuals.nutrient_effect(self, to_local(_poop_position), Vector3(0, 0.18, 0))
 	grown.visible = true
+	grown.scale = Vector3.ONE
+	grown_body.collision_layer = 1
 	if is_instance_valid(thorns):
 		var release := thorns.create_tween().set_parallel(true)
 		release.tween_property(thorns, "scale", Vector3(1.3, 0.01, 1.3), 0.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 		release.tween_property(thorns, "rotation:y", 0.65, 0.48)
 		release.chain().tween_callback(thorns.queue_free)
 		Visuals.leaf_effect(self, Vector3(0, 0.45, 0.15), Color("c1aad1"))
-	var tween := create_tween()
-	tween.tween_property(grown, "scale", Vector3.ONE, 0.65).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(func(): grown_body.collision_layer = 1)
 	game.nursery_grown(self)
 	return true

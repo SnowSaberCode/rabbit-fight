@@ -8,6 +8,8 @@ var time := 0.0
 var moonlit := false
 var ice_style := false
 var vertical := false
+var water_driven := false
+var game: Node3D
 
 
 func _ready() -> void:
@@ -62,7 +64,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	time += delta
-	if vertical:
+	if water_driven and game and game.has_method("get_water_level"):
+		position.y = base_position.y + game.get_water_level()
+	elif vertical:
 		position.y = base_position.y + sin(time * speed) * amplitude
 	else:
 		position.x = base_position.x + sin(time * speed) * amplitude

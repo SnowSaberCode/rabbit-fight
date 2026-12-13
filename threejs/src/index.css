@@ -1,0 +1,212 @@
+@font-face {
+  font-family: RabbitSans;
+  src: url('/assets/fonts/RabbitSans.ttf') format('truetype');
+  font-display: swap;
+}
+
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0e12;
+  font-family: RabbitSans, "Microsoft YaHei", sans-serif;
+  color: #48574c;
+}
+
+button { font: inherit; }
+#game-root { position: fixed; inset: 0; }
+#game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#label-layer { position: absolute; inset: 0; pointer-events: none; }
+#hud-root { position: absolute; inset: 0; pointer-events: none; }
+#hud-root > * { pointer-events: auto; }
+#touch-controls { z-index: 2; }
+.menu-overlay { z-index: 10; }
+#hud-message, #hud-hint { z-index: 3; }
+
+.hud-panel {
+  position: absolute;
+  padding: 14px 20px;
+  border: 1px solid #e3dfcf;
+  border-radius: 17px;
+  background: rgb(248 244 232 / 94%);
+  box-shadow: 0 4px 12px rgb(32 50 40 / 8%);
+  font-size: 18px;
+  line-height: 1.5;
+}
+#hud-stats { top: 22px; left: 24px; min-width: 196px; }
+#hud-stats strong { font-size: 16px; font-weight: 500; color: #71816c; }
+#hud-stats span { color: #87917e; font-size: 15px; }
+#hud-objectives { top: 22px; right: 24px; }
+#hud-message {
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, 72vw);
+  text-align: center;
+  background: #f8efd7;
+}
+#hud-hint {
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: min(720px, 85vw);
+  text-align: center;
+  font-size: 16px;
+}
+
+.world-label {
+  white-space: nowrap;
+  font-family: RabbitSans, sans-serif;
+  text-shadow: 0 1px 2px #26352e, 0 0 4px #26352e;
+  user-select: none;
+}
+
+.menu-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(34 45 40 / 45%);
+}
+#start-overlay { background: #ead38a; }
+.start-card, .pause-card, .result-card, .defeat-card {
+  display: flex;
+  gap: 34px;
+  width: min(930px, 94vw);
+  padding: 30px;
+  border: 1px solid #d6bb70;
+  border-radius: 28px;
+  background: #fff4d6;
+  box-shadow: 0 12px 35px rgb(83 68 27 / 15%);
+}
+.start-preview {
+  display: grid;
+  place-items: center;
+  flex: 0 0 320px;
+  min-height: 330px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #e7cb82;
+  color: #fff9e9;
+  font-size: 54px;
+  text-shadow: 0 3px 8px #7f673d;
+}
+.start-preview img { width: 100%; height: 100%; object-fit: cover; }
+.start-content { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 13px; }
+.start-content h1 { margin: 0; color: #465649; font-size: 48px; font-weight: 500; }
+.start-content h2 { margin: 0; color: #9b8753; font-size: 28px; font-weight: 400; }
+.start-content p { margin: 0; white-space: pre-line; font-size: 19px; line-height: 1.5; }
+.pause-card, .result-card, .defeat-card {
+  flex-direction: column;
+  width: min(470px, 92vw);
+  gap: 13px;
+  max-height: 90vh;
+  overflow-y: auto;
+  text-align: center;
+}
+.result-card { width: min(560px, 92vw); }
+.pause-card h2, .result-card h2, .defeat-card h2 { margin: 0; font-weight: 500; }
+.pause-card p, .result-card p, .defeat-card p { margin: 0; color: #78836f; }
+
+.start-content button, .pause-card button, .result-card button, .defeat-card button {
+  min-height: 48px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.primary { background: #ddbd60; color: #514d3b; }
+.primary:hover { background: #e8cc7e; }
+.secondary { background: #e8ecdf; color: #48574c; }
+.secondary:hover { background: #f0f2e8; }
+.secondary:disabled { cursor: not-allowed; opacity: 0.55; }
+
+#touch-controls { display: none; }
+.touch-dial {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  display: grid;
+  place-items: center;
+  width: 136px;
+  height: 136px;
+  border: 2px solid rgb(255 255 255 / 45%);
+  border-radius: 50%;
+  background: rgb(248 244 232 / 40%);
+  box-shadow: inset 0 0 0 12px rgb(70 86 77 / 5%);
+  touch-action: none;
+}
+.touch-dial::before, .touch-dial::after {
+  position: absolute;
+  color: rgb(70 86 77 / 55%);
+  font-size: 22px;
+}
+.touch-dial::before { content: '◀'; left: 10px; }
+.touch-dial::after { content: '▶'; right: 10px; }
+.touch-dial-knob {
+  width: 64px;
+  height: 64px;
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: 50%;
+  background: rgb(248 244 232 / 82%);
+  box-shadow: 0 4px 12px rgb(38 53 46 / 12%);
+  pointer-events: none;
+}
+.touch-actions button {
+  width: 76px;
+  height: 76px;
+  border: 1px solid rgb(255 255 255 / 50%);
+  border-radius: 50%;
+  background: rgb(248 244 232 / 65%);
+  color: #46564d;
+  font-size: 18px;
+  touch-action: none;
+}
+.touch-actions {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.touch-actions button:last-child {
+  position: absolute;
+  right: 0;
+  bottom: 150px;
+  width: 56px;
+  height: 56px;
+  font-size: 16px;
+}
+
+@media (pointer: coarse), (max-width: 800px) {
+  #touch-controls { display: block; }
+  .start-card { gap: 18px; padding: 20px; }
+  .start-preview { flex-basis: 220px; min-height: 280px; font-size: 40px; }
+  .start-content h1 { font-size: 36px; }
+  .start-content h2 { font-size: 23px; }
+  .start-content p { font-size: 16px; }
+  #hud-message { top: 16px; font-size: 15px; }
+  #hud-hint { bottom: 128px; font-size: 14px; }
+}
+
+@media (max-width: 650px) {
+  .start-preview { display: none; }
+  .start-card { width: min(480px, 92vw); }
+  #hud-stats { top: 10px; left: 10px; min-width: 148px; padding: 10px 13px; font-size: 15px; }
+  #hud-objectives { top: 10px; right: 10px; padding: 10px 13px; font-size: 15px; }
+  #hud-message { top: 112px; }
+  .touch-actions button { width: 64px; height: 64px; font-size: 16px; }
+  .touch-dial { left: 14px; bottom: 14px; width: 112px; height: 112px; }
+  .touch-dial-knob { width: 54px; height: 54px; }
+  .touch-actions { right: 14px; bottom: 14px; gap: 8px; }
+}
+
+@media (pointer: coarse) and (orientation: portrait), (max-width: 500px) and (orientation: portrait) {
+  .touch-actions { display: grid; grid-template-columns: repeat(2, 64px); }
+  .touch-actions button:last-child { bottom: 156px; }
+}

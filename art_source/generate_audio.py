@@ -42,7 +42,10 @@ def sweep(start, end, duration, volume=0.45):
 
 save("jump", sweep(280, 660, 0.20))
 save("bite", [value + random.uniform(-0.18, 0.18) * math.exp(-i / 500) for i, value in enumerate(tone(150, 0.11, 8, 0.45))])
-save("kick", sweep(130, 48, 0.24, 0.65))
+kick = sweep(210, 65, 0.18, 0.72)
+for i, value in enumerate(tone(110, 0.14, 6.0, 0.24)):
+    kick[i] += value
+save("kick", kick)
 eat = []
 for burst in range(4):
     for index in range(int(RATE * 0.10)):
@@ -75,8 +78,12 @@ melody("collect", [659, 880, 1047], 0.10)
 melody("checkpoint", [392, 494, 659], 0.18)
 melody("goal", [392, 494, 587, 784, 988, 1175], 0.19, 0.30)
 save("hurt", sweep(300, 130, 0.28, 0.38))
-hit = sweep(190, 85, 0.13, 0.48)
-for i, value in enumerate(tone(520, 0.09, 7, 0.16)):
+hit = sweep(320, 150, 0.16, 0.38)
+for i, value in enumerate(tone(180, 0.16, 7.0, 0.40)):
+    hit[i] += value
+for i, value in enumerate(tone(360, 0.11, 8.0, 0.32)):
+    hit[i] += value
+for i, value in enumerate(tone(760, 0.055, 8.0, 0.22)):
     hit[i] += value
 save("hit", hit)
 

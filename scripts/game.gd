@@ -56,6 +56,7 @@ var sound_enabled := true
 var camera_feedback_enabled := true
 var valley_unlocked := false
 var frost_unlocked := false
+var rain_unlocked := false
 var hit_stop_serial := 0
 var session_started := false
 var menu_open := false
@@ -75,6 +76,11 @@ func _ready() -> void:
 		camera_feedback_enabled = settings.get_value("preferences", "camera_feedback", true)
 		valley_unlocked = settings.get_value("progress", "valley_unlocked", false)
 		frost_unlocked = settings.get_value("progress", "frost_unlocked", false)
+		rain_unlocked = settings.get_value("progress", "rain_unlocked", false)
+	if rain_unlocked:
+		frost_unlocked = true
+	if frost_unlocked:
+		rain_unlocked = true
 	sound = SoundScript.new()
 	sound.enabled = sound_enabled
 	add_child(sound)
@@ -501,7 +507,7 @@ func perform_attack(kind: String) -> void:
 			if absf(difference.x) > range_value:
 				continue
 		else:
-			if difference.x * direction < -0.35 or absf(difference.x) > range_value:
+			if (difference.x * direction < -0.35 and absf(difference.x) > 0.65) or absf(difference.x) > range_value:
 				continue
 		target.receive_attack(kind)
 		if target is MeadowEnemy and not target.defeated:
@@ -512,7 +518,7 @@ func perform_attack(kind: String) -> void:
 		Visuals.hit_effect(self, target.global_position + Vector3(0, 0.65, 0.55))
 	if hit_connected:
 		camera_bump = 0.055 if camera_feedback_enabled else 0.0
-		sound.play_sfx("hit", -8.0)
+		sound.play_sfx("hit", -4.0)
 		_hit_stop()
 
 
@@ -747,6 +753,9 @@ func finish_level() -> void:
 	elif level_id == 2 and not frost_unlocked:
 		frost_unlocked = true
 		_save_preferences()
+	elif level_id == 3 and not rain_unlocked:
+		rain_unlocked = true
+		_save_preferences()
 	player.control_enabled = false
 	player.velocity = Vector3.ZERO
 	hud.set_hint("")
@@ -765,6 +774,8 @@ func result_action() -> void:
 		go_to_valley()
 	elif level_id == 2:
 		go_to_frost()
+	elif level_id == 3:
+		go_to_rain()
 	else:
 		restart_level()
 
@@ -792,6 +803,15 @@ func go_to_frost() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/frost_lake.tscn")
+
+
+func go_to_rain() -> void:
+	if not rain_unlocked:
+		return
+	hit_stop_serial += 1
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/rain_wetland.tscn")
 
 
 func restart_level() -> void:

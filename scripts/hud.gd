@@ -46,6 +46,7 @@ var sound_button: CheckButton
 var motion_button: CheckButton
 var level_button: Button
 var frost_button: Button
+var rain_button: Button
 var preview_viewport: SubViewport
 var start_button: Button
 var start_continue_button: Button
@@ -400,7 +401,7 @@ func _build_start() -> void:
 
 func _build_pause() -> void:
 	pause_overlay = _overlay(0.42)
-	var box := _center_panel(pause_overlay, Vector2(470, 600), 14)
+	var box := _center_panel(pause_overlay, Vector2(470, 664), 12)
 	var title := _label("休息一下", 36)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
@@ -423,9 +424,12 @@ func _build_pause() -> void:
 	level_button = _button("", _switch_level, false)
 	level_button.custom_minimum_size = Vector2(390, 44)
 	box.add_child(level_button)
-	frost_button = _button("第三关 · 霜月冰湖", _switch_frost, false)
+	frost_button = _button("第三关 · 霜星洞窟", _switch_frost, false)
 	frost_button.custom_minimum_size = Vector2(390, 44)
 	box.add_child(frost_button)
+	rain_button = _button("第四关 · 雨啸泽国", _switch_rain, false)
+	rain_button.custom_minimum_size = Vector2(390, 44)
+	box.add_child(rain_button)
 	var shortcuts := _label("Esc  继续游戏    ·    F11  切换全屏", 16, Color("87917e"))
 	shortcuts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(shortcuts)
@@ -668,6 +672,7 @@ func _update_settings() -> void:
 	else:
 		level_button.text = "第二关 · 月蚀荆棘林" if game.level_id == 1 else "返回第一关 · 珍珠草原"
 	frost_button.visible = game.frost_unlocked
+	rain_button.visible = game.rain_unlocked
 
 
 func _switch_level() -> void:
@@ -679,6 +684,10 @@ func _switch_level() -> void:
 
 func _switch_frost() -> void:
 	game.go_to_frost()
+
+
+func _switch_rain() -> void:
+	game.go_to_rain()
 
 
 func show_pause(visible_value: bool) -> void:
