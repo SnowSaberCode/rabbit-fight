@@ -61,6 +61,8 @@ export interface LevelSpec {
   enemies: EnemySpec[]
   checkpoints: number[]
   hay: number[]
+  dandelions: number[]
+  highGrass?: Array<{ x: number, y: number }>
 }
 
 export interface PlatformRuntime extends BoxSpec {

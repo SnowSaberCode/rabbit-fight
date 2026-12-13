@@ -25,11 +25,14 @@ const result = await page.evaluate(async () => {
   while (performance.now() - start < 90000 && game.mode === 'playing') {
     const now = performance.now()
     const x = game.player.x
-    const grass = game.player.onFloor && game.grassStates.find((state) => !state.eaten && Math.abs(state.x - x) < 1.1 && game.player.y < 1.4)
+    const grass = game.player.onFloor && game.grassStates.find((state) => !state.eaten && Math.abs(state.x - x) < 1.1 && Math.abs(state.y - game.player.y) < 1.4)
     const bud = game.player.onFloor && game.budStates.find((state) => !state.bloomed && Math.abs(state.x - x) < 1.4 && Math.abs(game.budHeight(state.x) - game.player.y) < 1.65)
     const nursery = game.player.onFloor && game.level.nurseries.find((spec, index) => !game.nurseryStates[index].fertilized && Math.abs(spec.x - x) < 2.2)
-    const lightningDanger = game.strikes.some((strike) => Math.abs(strike.x - x) < 1.25)
-    const waiting = !lightningDanger && Boolean(grass || bud || nursery)
+    const lightningDanger = game.strikes.some((strike) => Math.abs(strike.x - x) < 1.25) || game.icicles.some((icicle) => icicle.state === 'warning' && Math.abs(icicle.x - x) < 1.25)
+    const dashDanger = game.enemies.some((enemy) => !enemy.defeated && enemy.kind === 'firefly' && (enemy.state === 'windup' || enemy.state === 'charge') && Math.abs(enemy.x - x) < 3.0)
+    const waveDanger = game.waves.some((wave) => !wave.elevated && Math.abs(wave.x - x) < 1.4)
+    const jumpDanger = lightningDanger || dashDanger || waveDanger
+    const waiting = !jumpDanger && Boolean(grass || bud || nursery)
     const livingBoss = game.enemies.find((enemy) => enemy.boss && !enemy.defeated)
     const huntingBoss = livingBoss && x > (game.level.id === 3 ? 198 : 205)
     const bossDirection = huntingBoss && Math.abs(livingBoss.x - x) > 1.55 ? Math.sign(livingBoss.x - x) : 0
@@ -48,7 +51,7 @@ const result = await page.evaluate(async () => {
     }
     const obstacle = game.platforms.some((platform) => platform.active && platform.left > x && platform.left < x + 0.65 && platform.top > game.player.y + 0.2 && platform.bottom < game.player.y + 1.4)
     const gap = game.player.onFloor && !game.platforms.some((platform) => platform.active && x + 0.65 > platform.left && x + 0.65 < platform.right && Math.abs(platform.top - game.player.y) < 0.25)
-    if (game.player.onFloor && (lightningDanger || (!waiting && (obstacle || gap))) && now - lastJump > 120) {
+    if (game.player.onFloor && (jumpDanger || (!waiting && (obstacle || gap))) && now - lastJump > 120) {
       press('Space')
       lastJump = now
       jumps++

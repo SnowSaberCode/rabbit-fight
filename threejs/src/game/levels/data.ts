@@ -40,6 +40,7 @@ export const LEVELS: LevelSpec[] = [
     ],
     checkpoints: [25, 53.5, 82, 130],
     hay: [37, 116.5],
+    dandelions: [70.5, 137],
   },
   {
     id: 2,
@@ -87,6 +88,8 @@ export const LEVELS: LevelSpec[] = [
     ],
     checkpoints: [32, 70, 103, 158],
     hay: [34, 133.5],
+    dandelions: [76, 136],
+    highGrass: [{ x: 91.5, y: 1.89 }],
   },
   {
     id: 3,
@@ -135,6 +138,8 @@ export const LEVELS: LevelSpec[] = [
     ],
     checkpoints: [32, 70, 103, 158, 194],
     hay: [34, 164],
+    dandelions: [76, 166],
+    highGrass: [{ x: 91.5, y: 1.89 }],
   },
   {
     id: 4,
@@ -183,5 +188,7 @@ export const LEVELS: LevelSpec[] = [
     ],
     checkpoints: [32, 70, 103, 158, 194],
     hay: [34, 164],
+    dandelions: [76, 166],
+    highGrass: [{ x: 91.5, y: 1.89 }],
   },
 ]

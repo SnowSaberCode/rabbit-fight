@@ -280,6 +280,67 @@ export class Wave {
   }
 }
 
+export class Icicle {
+  visual = new THREE.Group()
+  state = 'waiting'
+  waiting: number
+  warningTime = 0
+  fallSpeed = 0
+  private spike: THREE.Mesh
+  private marker: THREE.Mesh
+  private warning: ReturnType<typeof label>
+
+  constructor(public game: Game, public x: number, public originY = 4.8) {
+    this.waiting = 2.2 + (Math.abs(x) * 0.17) % 1.8
+    this.visual.position.set(x, originY, 0)
+    game.scene.add(this.visual)
+    this.spike = cylinder(this.visual, 0.17, 0, 1.30, [0, 0, 0], '#b9dce2')
+    sphere(this.spike, 0.17, [0, 0.56, 0], '#d8ece9', [1, 0.55, 1])
+    this.marker = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 6, 28), new THREE.MeshBasicMaterial({ color: '#e8d6a6' }))
+    this.marker.rotation.x = Math.PI / 2
+    this.marker.position.set(0, 0.12 - originY, 0.35)
+    this.marker.visible = false
+    this.visual.add(this.marker)
+    this.warning = label(this.visual, '落冰 · 躲开', [0, -1.15, 0], '#f0dfba', 15)
+    this.warning.visible = false
+  }
+
+  update(dt: number): void {
+    if (!this.game.isPlaying()) return
+    if (this.state === 'waiting') {
+      this.waiting -= dt
+      if (this.waiting <= 0) {
+        this.state = 'warning'
+        this.warningTime = 0.90
+        this.marker.visible = true
+        this.warning.visible = true
+      }
+    } else if (this.state === 'warning') {
+      this.warningTime -= dt
+      this.marker.scale.setScalar(1 + Math.sin(this.warningTime * 24) * 0.16)
+      this.spike.position.x = Math.sin(this.warningTime * 42) * 0.035
+      if (this.warningTime <= 0) {
+        this.state = 'falling'
+        this.warning.visible = false
+        this.spike.position.x = 0
+        this.fallSpeed = 1
+      }
+    } else if (this.state === 'falling') {
+      this.fallSpeed += 23 * dt
+      this.visual.position.y -= this.fallSpeed * dt
+      if (this.visual.position.y <= 1.20) {
+        if (Math.abs(this.game.player.x - this.x) < 0.68 && this.game.player.y < 1.20) this.game.player.takeDamage(this.x)
+        this.state = 'waiting'
+        this.waiting = 3.4
+        this.visual.position.y = this.originY
+        this.marker.visible = false
+        this.warning.visible = false
+        hitEffect(this.game.scene, [this.x, 0.20, 0.20], '#c8e5e6')
+      }
+    }
+  }
+}
+
 export class Strike {
   age = 0
   visual: THREE.Group

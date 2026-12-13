@@ -25,6 +25,10 @@ export class Player {
   actionElapsed = 0
   attackPending = false
   dropKicking = false
+  jumpBuffer = 0
+  coyoteTimer = 0
+  bufferedAction: 'kick' | 'interact' | '' = ''
+  bufferedActionTimer = 0
   model: THREE.Group | null = null
   mixer: THREE.AnimationMixer | null = null
   animations = new Map<string, THREE.AnimationAction>()
@@ -64,6 +68,20 @@ export class Player {
   update(dt: number, input: PlayerInput): void {
     this.invulnerability = Math.max(0, this.invulnerability - dt)
     if (this.model) this.model.visible = this.invulnerability <= 0 || Math.floor(this.invulnerability * 14) % 2 === 0
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
+    this.bufferedActionTimer = Math.max(0, this.bufferedActionTimer - dt)
+    if (this.bufferedActionTimer <= 0) this.bufferedAction = ''
+    if (input.jump) this.jumpBuffer = 0.15
+    if (this.actionTimer > 0) {
+      if (input.kick) {
+        this.bufferedAction = 'kick'
+        this.bufferedActionTimer = 0.18
+      } else if (input.interact) {
+        this.bufferedAction = 'interact'
+        this.bufferedActionTimer = 0.18
+      }
+    }
+    this.coyoteTimer = this.onFloor ? 0.12 : Math.max(0, this.coyoteTimer - dt)
     this.actionElapsed += dt
     if (this.actionTimer > 0) {
       this.actionTimer -= dt
@@ -76,11 +94,20 @@ export class Player {
         this.action = ''
       }
     }
-    const locked = this.actionTimer > 0 && ['hind_kick', 'chew', 'poop', 'hurt'].includes(this.action)
+    let locked = this.actionTimer > 0 && ['hind_kick', 'chew', 'poop', 'hurt'].includes(this.action)
+    if (!locked && this.bufferedAction) {
+      const action = this.bufferedAction
+      this.bufferedAction = ''
+      this.bufferedActionTimer = 0
+      if (action === 'kick') this.startAction('hind_kick', 0.46, true)
+      else if (this.onFloor) this.startAction('chew', 0.60, false)
+      locked = this.actionTimer > 0
+    }
     let direction = 0
     if (!locked) {
       direction = input.move
       if (direction !== 0) this.facing = direction > 0 ? 1 : -1
+      if (input.jumpReleased && this.vy > 4) this.vy *= 0.5
       if (input.kick) this.startAction('hind_kick', 0.46, true)
       if (input.interact && this.onFloor) this.startAction('chew', 0.60, false)
       if (input.poop) {
@@ -97,12 +124,15 @@ export class Player {
           this.game.hud.showMessage('先吃点嫩草吧')
         }
       }
-      if (input.jump && this.onFloor) {
-        this.vy = JUMP_SPEED
-        this.onFloor = false
-        this.floor = null
-        this.game.sound.playSfx('jump', -12)
-      }
+    }
+    locked = this.actionTimer > 0 && ['hind_kick', 'chew', 'poop', 'hurt'].includes(this.action)
+    if (this.jumpBuffer > 0 && this.coyoteTimer > 0 && !locked) {
+      this.jumpBuffer = 0
+      this.coyoteTimer = 0
+      this.vy = JUMP_SPEED
+      this.onFloor = false
+      this.floor = null
+      this.game.sound.playSfx('jump', -12)
     }
     const profile = this.game.getMovementProfile(this)
     if (direction === 0) this.vx = this.moveToward(this.vx, 0, profile.friction * dt)
@@ -205,6 +235,14 @@ export class Player {
     if (name === 'hind_kick') this.game.sound.playSfx('kick', -4)
   }
 
+  bounce(speed = 14): void {
+    this.vy = speed
+    this.onFloor = false
+    this.floor = null
+    this.jumpBuffer = 0
+    this.coyoteTimer = 0
+  }
+
   takeDamage(sourceX: number): void {
     if (this.invulnerability > 0 || !this.game.isPlaying()) return
     this.health--
@@ -216,6 +254,8 @@ export class Player {
       return
     }
     const direction = this.x >= sourceX ? 1 : -1
+    this.bufferedAction = ''
+    this.bufferedActionTimer = 0
     this.vx = direction * 4
     this.vy = 5.5
     this.startAction('hurt', 0.35, false)
@@ -230,6 +270,10 @@ export class Player {
     this.actionTimer = 0
     this.attackPending = false
     this.dropKicking = false
+    this.jumpBuffer = 0
+    this.coyoteTimer = 0
+    this.bufferedAction = ''
+    this.bufferedActionTimer = 0
     this.invulnerability = 1.0
     this.health = Math.max(1, this.health)
     this.onFloor = false

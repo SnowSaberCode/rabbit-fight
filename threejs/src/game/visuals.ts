@@ -206,6 +206,29 @@ export function clover(parent: THREE.Object3D, at: THREE.Vector3Tuple): THREE.Gr
   return root
 }
 
+export function dandelion(parent: THREE.Object3D, x: number, style: 'meadow' | 'moon' | 'frost'): { root: THREE.Group, puff: THREE.Group } {
+  const root = new THREE.Group()
+  root.position.set(x, 0.10, 0)
+  parent.add(root)
+  cylinder(root, 0.025, 0.045, 0.68, [0, 0.34, 0], style === 'frost' ? '#78a9a9' : '#789666')
+  for (const side of [-1, 1]) {
+    const leaf = sphere(root, 0.17, [side * 0.18, 0.18, 0], '#9db683', [1.6, 0.45, 0.65])
+    leaf.rotation.z = side * 0.42
+  }
+  const puff = new THREE.Group()
+  puff.position.y = 0.76
+  root.add(puff)
+  const seedColor = style === 'frost' ? '#e0f7f2' : style === 'moon' ? '#e2d7f2' : '#f7f3e6'
+  sphere(puff, 0.13, [0, 0, 0], style === 'meadow' ? '#eee9d6' : seedColor, [0.9, 0.9, 0.9])
+  for (let i = 0; i < 14; i++) {
+    const angle = i * Math.PI * 2 / 14
+    const seed = sphere(puff, 0.065, [Math.cos(angle) * 0.25, Math.sin(angle) * 0.25, 0], seedColor, [0.72, 1.15, 0.55])
+    seed.rotation.z = angle - Math.PI * 0.5
+  }
+  if (style !== 'meadow') glow(puff, [0, 0, -0.20], style === 'frost' ? '#a8e1dc' : '#c1b5e7', 1.1, 0.30)
+  return { root, puff }
+}
+
 export function hitEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, color = '#fff0ad'): void {
   const root = new THREE.Group()
   root.position.set(...at)
