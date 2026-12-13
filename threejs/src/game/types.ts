@@ -22,6 +22,10 @@ export interface LeafSpec extends BoxSpec {
   waterDriven?: boolean
 }
 
+export interface PhaseSpec extends BoxSpec {
+  offset: number
+}
+
 export interface NurserySpec {
   x: number
   platformX: number
@@ -53,6 +57,7 @@ export interface LevelSpec {
   turf: string
   grounds: BoxSpec[]
   platforms: BoxSpec[]
+  phasePlatforms?: PhaseSpec[]
   leaves: LeafSpec[]
   nurseries: NurserySpec[]
   grass: number[]
@@ -78,6 +83,7 @@ export interface PlatformRuntime extends BoxSpec {
   baseY: number
   previousX: number
   previousY: number
+  phase?: { period: number, duration: number, offset: number }
 }
 
 export interface SaveData {

@@ -31,8 +31,11 @@ const result = await page.evaluate(async () => {
     const lightningDanger = game.strikes.some((strike) => Math.abs(strike.x - x) < 1.25) || game.icicles.some((icicle) => icicle.state === 'warning' && Math.abs(icicle.x - x) < 1.25)
     const dashDanger = game.enemies.some((enemy) => !enemy.defeated && enemy.kind === 'firefly' && (enemy.state === 'windup' || enemy.state === 'charge') && Math.abs(enemy.x - x) < 3.0)
     const waveDanger = game.waves.some((wave) => !wave.elevated && Math.abs(wave.x - x) < 1.4)
-    const jumpDanger = lightningDanger || dashDanger || waveDanger
-    const waiting = !jumpDanger && Boolean(grass || bud || nursery)
+    const phaseExpiring = game.player.floor?.phase && (game.time + game.player.floor.phase.offset) % game.player.floor.phase.period > game.player.floor.phase.duration - 0.75
+    const jumpDanger = lightningDanger || dashDanger || waveDanger || phaseExpiring
+    const phaseWait = game.player.onFloor && game.phasePlatforms.some((platform) => !platform.active && platform.left > x && platform.left < x + 3.5 && Math.abs(platform.top - game.player.y) < 1.0)
+    const phaseBrake = !game.player.onFloor && game.phasePlatforms.some((platform) => platform.active && Math.abs(platform.baseX - x) < 0.45 && game.player.y >= platform.top)
+    const waiting = !jumpDanger && !phaseWait && (phaseBrake || Boolean(grass || bud || nursery))
     const livingBoss = game.enemies.find((enemy) => enemy.boss && !enemy.defeated)
     const huntingBoss = livingBoss && x > (game.level.id === 3 ? 198 : 205)
     const bossDirection = huntingBoss && Math.abs(livingBoss.x - x) > 1.55 ? Math.sign(livingBoss.x - x) : 0
@@ -56,7 +59,7 @@ const result = await page.evaluate(async () => {
       lastJump = now
       jumps++
     }
-    const atGoal = !livingBoss && (game.level.id === 2 ? x > 179 && game.player.y > 2.1 : x > game.level.goalX - 2.5)
+    const atGoal = !livingBoss && (game.level.id === 2 ? x > game.level.goalX - 1 && game.player.y > 2.1 : x > game.level.goalX - 2.5)
     if (atGoal) {
       game.setTouchAction('right', false)
       if (now - lastKick > 650) {

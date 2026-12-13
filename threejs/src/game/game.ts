@@ -56,6 +56,7 @@ export class Game {
   level: LevelSpec
   platforms: PlatformRuntime[] = []
   leaves: Array<PlatformRuntime & { spec: LeafSpec }> = []
+  phasePlatforms: PlatformRuntime[] = []
   enemies: Enemy[] = []
   waves: Wave[] = []
   strikes: Strike[] = []
@@ -178,6 +179,7 @@ export class Game {
     this.waterSurface = null
     this.platforms = []
     this.leaves = []
+    this.phasePlatforms = []
     this.enemies = []
     this.waves = []
     this.strikes = []
@@ -238,6 +240,24 @@ export class Game {
         body.mesh.visible = false
         this.bossSafetyFloor = body
       }
+    }
+    for (const spec of this.level.phasePlatforms ?? []) {
+      const body = platform(this.scene, spec, '#514357', '#82a591')
+      body.phase = { period: 6.5, duration: 4.6, offset: spec.offset }
+      body.mesh.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return
+        child.material = (child.material as THREE.Material).clone()
+        const phaseMaterial = child.material as THREE.Material
+        phaseMaterial.transparent = true
+        phaseMaterial.depthWrite = false
+      })
+      this.phasePlatforms.push(body)
+      this.platforms.push(body)
+    }
+    if (this.phasePlatforms.length) label(this.scene, '月影台 · 变淡后会熄灭', [64.5, 1.35, -0.3], '#d6cee8', 15)
+    if (this.level.id === 2) {
+      label(this.scene, '幽光浮叶 · 等待靠近再起跳', [43.5, 1.55, -0.4], '#c4d9ce', 14)
+      label(this.scene, '月华花阶 · 沿路照料花苞', [146, 2.35, -0.4], '#e0d1e5', 15)
     }
     for (const spec of this.level.leaves) {
       const body = platform(this.scene, { ...spec, stable: true }, this.level.earth, this.level.turf)
@@ -344,9 +364,9 @@ export class Game {
 
   private budHeight(x: number): number {
     if (this.level.id === 2) {
-      if (x === 158.5) return 0.89
-      if (x === 166.5) return 1.79
-      if (x === 175.5) return 1.94
+      if (x === 151) return 0.79
+      if (x === 169) return 1.14
+      if (x === 184) return 2.14
     }
     return 0.10
   }
@@ -403,6 +423,18 @@ export class Game {
       const color = this.level.id === 2 ? '#b7add7' : this.level.id === 3 ? '#d2eced' : '#f0dca0'
       glow(this.scene, [x, 0.9 + (i % 5) * 0.48, -2.5], color, 0.13 + (i % 3) * 0.035, 0.42)
     }
+    if (this.level.id === 2) {
+      for (const [x, width] of [[46, 6], [73, 24], [100, 6], [120, 6], [140, 6]]) {
+        const water = box(this.scene, [width, 0.10, 5], [x, -0.72, 0], '#26233c')
+        water.castShadow = false
+      }
+      const moon = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), new THREE.MeshBasicMaterial({ color: '#d8d2b9', fog: false }))
+      moon.position.set(45, 4.5, -14)
+      this.scene.add(moon)
+      const eclipse = new THREE.Mesh(new THREE.CircleGeometry(1.17, 48), new THREE.MeshBasicMaterial({ color: '#1a2031', fog: false }))
+      eclipse.position.set(45.42, 4.66, -13.9)
+      this.scene.add(eclipse)
+    }
     if (this.level.id === 4) {
       this.waterSurface = box(this.scene, [this.level.goalX + 24, 0.12, 7], [this.level.goalX / 2, -0.72, 0], '#526f7c')
       this.waterSurface.castShadow = false
@@ -432,6 +464,7 @@ export class Game {
       return
     }
     this.updateWeather(dt)
+    this.updatePhasePlatforms()
     this.updateLeaves()
     this.updateDandelions(dt)
     this.updateHay(dt)
@@ -579,6 +612,26 @@ export class Game {
       if (!state.discovered) {
         state.discovered = true
         this.hud.showMessage('按住 D，落上右侧高台找金色三叶草！', 2.2)
+      }
+    }
+  }
+
+  private updatePhasePlatforms(): void {
+    for (const body of this.phasePlatforms) {
+      if (!body.phase) continue
+      const cycle = (this.time + body.phase.offset) % body.phase.period
+      const active = cycle < body.phase.duration
+      const warning = active && cycle > body.phase.duration - 1.0
+      body.active = active
+      const opacity = active ? (warning ? 0.62 + Math.sin(this.time * 22) * 0.25 : 0.90) : 0.10
+      body.mesh.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return
+        ;(child.material as THREE.Material).opacity = opacity
+        child.castShadow = active
+      })
+      if (!active && this.player.floor === body) {
+        this.player.onFloor = false
+        this.player.floor = null
       }
     }
   }
