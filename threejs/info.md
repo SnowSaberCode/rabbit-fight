@@ -6,7 +6,7 @@
 
 ```
 index.html              <div id="root"> + /src/main.tsx
-src/main.tsx            createRoot + StrictMode + BrowserRouter   ← React entry
+src/main.tsx            createRoot + StrictMode + HashRouter      ← React entry
 src/App.tsx             <Routes>, at minimum the "/" route
 src/pages/Home.tsx      hosts the game canvas: startGame() in useEffect, stopGame() on cleanup
 src/game/boot.ts        startGame()/stopGame() — **this is where your game starts**
