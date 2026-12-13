@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { BoxSpec, PlatformRuntime } from './types'
 
 const materials = new Map<string, THREE.Material>()
 
 export function material(color: string): THREE.MeshStandardMaterial {
-  if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.86 }))
+  if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0, side: THREE.DoubleSide }))
   return materials.get(color)! as THREE.MeshStandardMaterial
 }
 
@@ -15,8 +16,58 @@ export function unshaded(color: string): THREE.MeshBasicMaterial {
   return materials.get(key)! as THREE.MeshBasicMaterial
 }
 
+export function skyGradient(top: string, bottom: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 16
+  canvas.height = 256
+  const context = canvas.getContext('2d')!
+  const gradient = context.createLinearGradient(0, 0, 0, 256)
+  gradient.addColorStop(0, top)
+  gradient.addColorStop(1, bottom)
+  context.fillStyle = gradient
+  context.fillRect(0, 0, 16, 256)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+const glowTextures = new Map<string, THREE.CanvasTexture>()
+function glowTexture(color: string): THREE.CanvasTexture {
+  if (glowTextures.has(color)) return glowTextures.get(color)!
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 64
+  const context = canvas.getContext('2d')!
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gradient.addColorStop(0, color)
+  gradient.addColorStop(0.25, color)
+  gradient.addColorStop(1, 'rgba(255,255,255,0)')
+  context.fillStyle = gradient
+  context.fillRect(0, 0, 64, 64)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  glowTextures.set(color, texture)
+  return texture
+}
+
+export function glow(parent: THREE.Object3D, at: THREE.Vector3Tuple, color: string, size = 1.5, opacity = 0.5): THREE.Sprite {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(color), transparent: true, opacity, depthWrite: false, blending: THREE.NormalBlending }))
+  sprite.position.set(...at)
+  sprite.scale.set(size, size, 1)
+  parent.add(sprite)
+  return sprite
+}
+
+export function blobShadow(parent: THREE.Object3D): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.1), new THREE.MeshBasicMaterial({ map: glowTexture('#303a32'), transparent: true, opacity: 0.28, depthWrite: false }))
+  mesh.rotation.x = -Math.PI / 2
+  parent.add(mesh)
+  return mesh
+}
+
 export function box(parent: THREE.Object3D, size: THREE.Vector3Tuple, at: THREE.Vector3Tuple, color: string): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material(color))
+  const radius = Math.min(0.08, size[0] * 0.18, size[1] * 0.18, size[2] * 0.18)
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(...size, 2, radius), material(color))
   mesh.position.set(...at)
   mesh.castShadow = true
   mesh.receiveShadow = true
@@ -25,7 +76,7 @@ export function box(parent: THREE.Object3D, size: THREE.Vector3Tuple, at: THREE.
 }
 
 export function sphere(parent: THREE.Object3D, radius: number, at: THREE.Vector3Tuple, color: string, stretch: THREE.Vector3Tuple = [1, 1, 1]): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 10), material(color))
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 16), material(color))
   mesh.position.set(...at)
   mesh.scale.set(...stretch)
   mesh.castShadow = true
@@ -69,9 +120,13 @@ export function platform(parent: THREE.Object3D, spec: BoxSpec, color: string, t
   parent.add(root)
   box(root, [spec.w, h, z], [0, 0, 0], spec.color ?? color)
   box(root, [spec.w + 0.015, 0.10, z + 0.015], [0, h / 2 + 0.045, 0], turfColor)
+  const edgeColor = `#${new THREE.Color(turfColor).offsetHSL(0, 0, -0.07).getHexString()}`
+  const patchColor = `#${new THREE.Color(turfColor).offsetHSL(0.01, -0.02, 0.045).getHexString()}`
+  box(root, [spec.w - 0.04, 0.055, 0.055], [0, h / 2 - 0.055, z / 2 + 0.025], edgeColor)
   for (let i = 0; i < Math.min(20, Math.ceil(spec.w)); i++) {
     const x = -spec.w / 2 + 0.3 + ((i * 1.73) % Math.max(0.4, spec.w - 0.6))
     sphere(root, 0.045 + (i % 3) * 0.01, [x, -h * (0.20 + (i % 3) * 0.18), z / 2 + 0.025], '#a08b79', [1.2, 0.7, 0.45])
+    if (i % 2 === 0) sphere(root, 0.16 + (i % 3) * 0.035, [x, h / 2 + 0.102, ((i % 4) - 1.5) * 0.42], patchColor, [1.5, 0.10, 1])
   }
   return {
     ...spec, h, z, top: spec.y + h / 2, bottom: spec.y - h / 2,
@@ -81,14 +136,37 @@ export function platform(parent: THREE.Object3D, spec: BoxSpec, color: string, t
   }
 }
 
-export function grass(parent: THREE.Object3D, x: number, y: number, color = '#7d9c78'): THREE.Group {
+function blade(parent: THREE.Object3D, height: number, width: number, bend: number, at: THREE.Vector3Tuple, color: string, angle: number): THREE.Mesh {
+  const shape = new THREE.Shape()
+  shape.moveTo(-width, 0)
+  shape.quadraticCurveTo(-width * 0.7, height * 0.48, bend, height)
+  shape.quadraticCurveTo(width * 0.75, height * 0.42, width, 0)
+  shape.closePath()
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape, 5), material(color))
+  mesh.position.set(...at)
+  mesh.rotation.y = angle
+  mesh.castShadow = true
+  parent.add(mesh)
+  return mesh
+}
+
+export function grass(parent: THREE.Object3D, x: number, y: number, color = '#7d9c78', lush = false): THREE.Group {
   const root = new THREE.Group()
   root.position.set(x, y, 0)
   parent.add(root)
-  for (let i = 0; i < 7; i++) {
-    const angle = (i / 7) * Math.PI * 2
-    const blade = cylinder(root, 0, 0.055, 0.45 + (i % 3) * 0.10, [Math.cos(angle) * 0.20, 0.22, Math.sin(angle) * 0.16], color)
-    blade.rotation.z = Math.cos(angle) * 0.42
+  const count = lush ? 10 : 7
+  const lightColor = `#${new THREE.Color(color).offsetHSL(0.01, 0.02, 0.08).getHexString()}`
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2
+    const height = (lush ? 0.52 : 0.36) + (i % 4) * 0.09
+    blade(root, height, 0.045 + (i % 2) * 0.012, Math.cos(angle) * 0.16, [Math.cos(angle) * 0.12, 0, Math.sin(angle) * 0.10], i % 3 === 0 ? lightColor : color, angle)
+  }
+  if (lush) {
+    for (let i = 0; i < 3; i++) {
+      const angle = i * Math.PI * 2 / 3
+      const leaf = sphere(root, 0.12, [Math.cos(angle) * 0.16, 0.23, Math.sin(angle) * 0.12 + 0.03], lightColor, [1.35, 0.65, 0.40])
+      leaf.rotation.z = Math.cos(angle) * 0.55
+    }
   }
   return root
 }
@@ -97,12 +175,18 @@ export function flower(parent: THREE.Object3D, x: number, y: number, color = '#e
   const root = new THREE.Group()
   root.position.set(x, y, 0)
   parent.add(root)
-  cylinder(root, 0.02, 0.03, 0.42, [0, 0.21, 0], '#56844d')
-  for (let i = 0; i < 5; i++) {
-    const a = i * Math.PI * 2 / 5
-    sphere(root, 0.09, [Math.cos(a) * 0.10, 0.45 + Math.sin(a) * 0.10, 0], color, [1, 1, 0.45])
+  cylinder(root, 0.018, 0.028, 0.46, [0, 0.23, 0], '#5f8c59')
+  for (const side of [-1, 1]) {
+    const leaf = sphere(root, 0.10, [side * 0.08, 0.20, 0], '#79a56c', [1.35, 0.45, 0.35])
+    leaf.rotation.z = side * 0.55
   }
-  sphere(root, 0.065, [0, 0.45, 0.035], '#ffd76b', [1, 1, 0.5])
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI * 2 / 6
+    const petal = sphere(root, 0.105, [Math.cos(a) * 0.115, 0.50 + Math.sin(a) * 0.115, 0], color, [1, 1, 0.42])
+    petal.rotation.z = a
+  }
+  sphere(root, 0.072, [0, 0.50, 0.045], '#f5cf67', [1, 1, 0.55])
+  sphere(root, 0.024, [-0.018, 0.525, 0.095], '#fff2b8', [1, 1, 0.35])
   return root
 }
 
@@ -110,11 +194,15 @@ export function clover(parent: THREE.Object3D, at: THREE.Vector3Tuple): THREE.Gr
   const root = new THREE.Group()
   root.position.set(...at)
   parent.add(root)
+  glow(root, [0, 0, -0.30], '#f6d980', 1.45, 0.30)
   for (let i = 0; i < 3; i++) {
     const angle = i * Math.PI * 2 / 3 + Math.PI / 2
-    sphere(root, 0.24, [Math.cos(angle) * 0.22, Math.sin(angle) * 0.22, 0], '#d8bd72', [1, 1, 0.38])
+    const leaf = sphere(root, 0.25, [Math.cos(angle) * 0.23, Math.sin(angle) * 0.23, 0], '#e5c86f', [1, 1, 0.38])
+    leaf.rotation.z = angle
+    sphere(root, 0.11, [Math.cos(angle) * 0.19, Math.sin(angle) * 0.19 + 0.035, 0.07], '#f4dfa0', [1, 0.65, 0.22])
   }
-  cylinder(root, 0.025, 0.035, 0.50, [0, -0.33, 0], '#78a950')
+  cylinder(root, 0.022, 0.035, 0.50, [0, -0.35, 0], '#7da45c')
+  sphere(root, 0.075, [0, 0, 0.08], '#fff0b0', [1, 1, 0.4])
   return root
 }
 
@@ -122,16 +210,24 @@ export function hitEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, color 
   const root = new THREE.Group()
   root.position.set(...at)
   parent.add(root)
-  for (let i = 0; i < 5; i++) {
-    const angle = i * Math.PI * 2 / 5
-    const star = box(root, [0.12, 0.12, 0.05], [Math.cos(angle) * 0.38, Math.sin(angle) * 0.32, 0], color)
+  const flash = glow(root, [0, 0, -0.1], color, 1.1, 0.65)
+  const particles: THREE.Mesh[] = []
+  for (let i = 0; i < 7; i++) {
+    const angle = i * Math.PI * 2 / 7
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), new THREE.MeshBasicMaterial({ color, transparent: true }))
+    star.position.set(Math.cos(angle) * 0.40, Math.sin(angle) * 0.34, 0)
     star.rotation.z = angle
+    root.add(star)
+    particles.push(star)
   }
-  const tween = { time: 0 }
+  const start = performance.now()
   const animate = () => {
-    tween.time += 0.05
-    root.scale.multiplyScalar(0.88)
-    if (tween.time < 0.5) requestAnimationFrame(animate)
+    const t = (performance.now() - start) / 1000
+    root.scale.setScalar(0.7 + t * 2.2)
+    root.rotation.z = t * 1.8
+    particles.forEach((particle) => { (particle.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t * 2.4) })
+    ;(flash.material as THREE.SpriteMaterial).opacity = Math.max(0, 0.65 - t * 1.6)
+    if (t < 0.44) requestAnimationFrame(animate)
     else parent.remove(root)
   }
   animate()
@@ -141,16 +237,29 @@ export function kickEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, direc
   const root = new THREE.Group()
   root.position.set(...at)
   parent.add(root)
-  for (let i = 0; i < 3; i++) {
-    const streak = box(root, [0.62 - i * 0.1, 0.09, 0.06], [direction * (i * 0.16 - 0.15), (i - 1) * 0.20, 0], '#f5d98a')
-    streak.rotation.z = direction * (i - 1) * 0.18
+  const arcs: THREE.Mesh[] = []
+  for (let i = 0; i < 2; i++) {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.68 + i * 0.23, 0.055 - i * 0.012, 8, 36, Math.PI * 1.05), new THREE.MeshBasicMaterial({ color: i === 0 ? '#fff1b0' : '#e9bd59', transparent: true, depthWrite: false }))
+    arc.rotation.z = -Math.PI * 0.53
+    arc.position.y = (i - 0.5) * 0.08
+    root.add(arc)
+    arcs.push(arc)
   }
-  sphere(root, 0.17, [direction * 0.70, 0.08, 0.06], '#fff8d5', [1.6, 0.7, 0.25])
+  const flash = glow(root, [direction * 0.58, 0.02, -0.12], '#ffe499', 1.45, 0.55)
+  for (let i = 0; i < 4; i++) {
+    const particle = new THREE.Mesh(new THREE.OctahedronGeometry(0.07 + i * 0.008, 0), new THREE.MeshBasicMaterial({ color: '#fff0b3', transparent: true }))
+    particle.position.set(direction * (0.65 + i * 0.13), (i - 1.5) * 0.19, 0.08)
+    root.add(particle)
+    arcs.push(particle)
+  }
   const start = performance.now()
   const animate = () => {
     const t = (performance.now() - start) / 1000
-    root.scale.setScalar(Math.max(0.02, 1.1 - t * 2.4))
-    if (t < 0.42) requestAnimationFrame(animate)
+    const scale = 0.82 + t * 1.25
+    root.scale.set(direction * scale, scale, scale)
+    arcs.forEach((arc) => { (arc.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t * 2.5) })
+    ;(flash.material as THREE.SpriteMaterial).opacity = Math.max(0, 0.55 - t * 1.5)
+    if (t < 0.40) requestAnimationFrame(animate)
     else parent.remove(root)
   }
   animate()

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Game } from './game'
 import type { EnemyKind } from './types'
-import { cylinder, hitEffect, label, sphere } from './visuals'
+import { cylinder, glow, hitEffect, label, sphere } from './visuals'
 
 export class Enemy {
   x: number
@@ -32,7 +32,13 @@ export class Enemy {
     game.scene.add(this.visual)
     const color = boss ? (game.level.id === 3 ? '#a6c8d2' : '#91b5a5') : kind === 'grass' ? '#b4a364' : kind === 'dust' ? '#929b9b' : '#776454'
     this.body = sphere(this.visual, 0.48, [0, 0.50, 0], color, [1.05, 1, 0.88])
-    for (const side of [-1, 1]) sphere(this.visual, 0.065, [0.34, 0.59, side * 0.28], '#262521', [1, 1, 0.55])
+    if (boss) this.visual.scale.setScalar(1.24)
+    for (const side of [-1, 1]) {
+      sphere(this.visual, 0.065, [0.34, 0.59, side * 0.28], '#262521', [1, 1, 0.55])
+      sphere(this.visual, 0.018, [0.365, 0.625, side * 0.315], '#ffffff', [1, 1, 0.45])
+      sphere(this.visual, 0.065, [0.38, 0.43, side * 0.25], '#d9a5a0', [1, 0.65, 0.40])
+      sphere(this.visual, 0.14, [side * 0.25, 0.13, 0.12], color, [1.1, 0.55, 0.85])
+    }
     if (kind === 'shell' || boss) {
       sphere(this.visual, 0.58, [-0.13, 0.60, -0.05], color, [1.05, 1, 1])
       const count = boss ? (game.level.id === 3 ? 6 : 3) : 4
@@ -51,6 +57,8 @@ export class Enemy {
         this.spikes.push(spike)
       }
     } else if (kind === 'firefly') {
+      glow(this.visual, [-0.25, 0.58, -0.18], '#ead88d', 1.05, 0.40)
+      sphere(this.visual, 0.15, [-0.34, 0.53, 0], '#e3cb75', [1, 1, 0.8])
       for (const side of [-1, 1]) {
         const wing = sphere(this.visual, 0.28, [-0.06, 0.65, side * 0.42], '#d8d0e8', [1.25, 0.50, 0.85])
         wing.rotation.x = side * 0.45

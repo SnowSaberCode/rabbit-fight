@@ -5,7 +5,7 @@ import { HUD } from './hud'
 import { Player } from './player'
 import { Enemy, Strike, Wave } from './entities'
 import { LEVELS } from './levels/data'
-import { box, clover as makeClover, cylinder, flower, grass as makeGrass, hitEffect, kickEffect, label, platform, removeVisual, sphere } from './visuals'
+import { blobShadow, box, clover as makeClover, cylinder, flower, glow, grass as makeGrass, hitEffect, kickEffect, label, platform, removeVisual, skyGradient, sphere } from './visuals'
 import type { LevelId, LevelSpec, LeafSpec, PlatformRuntime, SaveData } from './types'
 import { SoundBank } from './sound'
 
@@ -72,13 +72,18 @@ export class Game {
   private groundParts: PlatformRuntime[] = []
   private sun: THREE.DirectionalLight | null = null
   private waterSurface: THREE.Mesh | null = null
+  private playerShadow: THREE.Mesh | null = null
+  private shadowY = 0
   private cameraShake = 0
   private disposed = false
 
   constructor(public canvas: HTMLCanvasElement, initialLevel: LevelId = 1) {
     this.renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true, antialias: true })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75))
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.setSize(window.innerWidth, window.innerHeight, false)
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.12
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.labelRenderer = new CSS2DRenderer()
@@ -112,21 +117,31 @@ export class Game {
 
   private buildLevel(): void {
     this.labelRenderer.domElement.replaceChildren()
+    if (this.scene.background instanceof THREE.CanvasTexture) this.scene.background.dispose()
     this.scene = new THREE.Scene()
-    this.scene.background = new THREE.Color(this.level.background)
-    this.scene.fog = new THREE.Fog(this.level.background, 23, 52)
-    this.scene.add(new THREE.AmbientLight(0xe8f0e8, this.level.id === 2 ? 0.58 : 0.85))
-    const sun = new THREE.DirectionalLight(0xfffaf2, this.level.id === 2 ? 0.82 : 1.2)
+    const skyColors = this.level.id === 1 ? ['#d8e9ec', '#f3e7cb'] : this.level.id === 2 ? ['#111728', '#34364f'] : this.level.id === 3 ? ['#617f93', '#aec6c8'] : ['#435d6d', '#91aaa8']
+    this.scene.background = skyGradient(skyColors[0], skyColors[1])
+    this.scene.fog = new THREE.Fog(this.level.background, 27, 58)
+    this.scene.add(new THREE.HemisphereLight(skyColors[0], this.level.earth, this.level.id === 2 ? 1.05 : 1.55))
+    this.scene.add(new THREE.AmbientLight(0xfff8ed, this.level.id === 2 ? 0.20 : 0.28))
+    const sun = new THREE.DirectionalLight(0xfff5e7, this.level.id === 2 ? 1.25 : 2.0)
     this.sun = sun
     sun.position.set(-5, 9, 7)
     sun.castShadow = true
-    sun.shadow.mapSize.set(1024, 1024)
+    const shadowSize = window.innerWidth < 700 ? 1024 : 2048
+    sun.shadow.mapSize.set(shadowSize, shadowSize)
+    sun.shadow.bias = -0.0002
+    sun.shadow.normalBias = 0.025
+    sun.shadow.radius = 3
     sun.shadow.camera.left = -12
     sun.shadow.camera.right = 12
     sun.shadow.camera.top = 10
     sun.shadow.camera.bottom = -8
     this.scene.add(sun)
     this.scene.add(sun.target)
+    const fill = new THREE.DirectionalLight(0xddeeff, this.level.id === 2 ? 0.25 : 0.42)
+    fill.position.set(6, 3, 8)
+    this.scene.add(fill)
     this.waterSurface = null
     this.platforms = []
     this.leaves = []
@@ -186,14 +201,18 @@ export class Game {
       this.platforms.push(body)
     }
     this.level.grass.forEach((x) => {
-      const mesh = makeGrass(this.scene, x, 0.13, this.level.id === 1 ? '#83a46d' : '#8eb5a8')
-      const marker = label(mesh, '嫩草', [0, 0.82, 0], '#f2ecd8', 14)
+      const mesh = makeGrass(this.scene, x, 0.13, this.level.id === 1 ? '#7fa268' : '#8eb5a8', true)
+      const marker = label(mesh, '嫩草', [0, 1.08, 0], '#f2ecd8', 14)
       this.grassStates.push({ x, mesh, marker, eaten: false })
     })
     this.level.nurseries.forEach((spec) => {
       const soil = cylinder(this.scene, 0.74, 0.82, 0.12, [spec.x, 0.16, 0], this.level.id === 3 ? '#8bb6c0' : '#776553')
       soil.name = `nursery-${spec.x}`
-      const marker = label(this.scene, '＋', [spec.x, 0.82, 0], '#d7cba6', 18)
+      for (let pebble = 0; pebble < 7; pebble++) {
+        const angle = pebble * Math.PI * 2 / 7
+        sphere(this.scene, 0.075, [spec.x + Math.cos(angle) * 0.64, 0.24, Math.sin(angle) * 0.58], this.level.id === 3 ? '#c0d5d5' : '#b9a58a', [1.1, 0.65, 0.85])
+      }
+      const marker = label(this.scene, '＋', [spec.x, 0.94, 0], '#d7cba6', 18)
       const body = platform(this.scene, { x: spec.platformX, y: spec.platformY, w: spec.width, h: spec.height }, '#829ca6', '#a9d0c4')
       body.active = false
       body.mesh.visible = false
@@ -214,12 +233,15 @@ export class Game {
     this.level.checkpoints.forEach((x) => {
       cylinder(this.scene, 0.035, 0.05, 0.85, [x, 0.43, -0.6], '#e6d5a0')
       sphere(this.scene, 0.12, [x, 0.92, -0.6], '#f2dfa0')
+      glow(this.scene, [x, 0.92, -0.75], '#f5dfa0', 1.15, 0.32)
     })
     this.level.hay.forEach((x) => {
       const mesh = new THREE.Group()
       mesh.position.set(x, 0, 0)
       this.scene.add(mesh)
       box(mesh, [0.9, 0.8, 0.8], [0, 0.4, 0], '#d7c693')
+      for (const band of [-0.25, 0.25]) box(mesh, [0.09, 0.82, 0.82], [band, 0.4, 0], '#b59d68')
+      for (let straw = 0; straw < 4; straw++) box(mesh, [0.55, 0.025, 0.025], [0, 0.22 + straw * 0.12, 0.415], '#ead9a5')
       label(mesh, '干草捆', [0, 1.05, 0], '#f2e5cf', 14)
       this.hayStates.push({ x, mesh })
     })
@@ -230,9 +252,18 @@ export class Game {
     cylinder(this.bell, 0.09, 0.12, 2.8, [0.8, 1.4, 0], '#76583f')
     box(this.bell, [1.9, 0.16, 0.18], [0, 2.75, 0], '#8a6848')
     cylinder(this.bell, 0.30, 0.65, 0.85, [0, 1.65, 0], '#c5a65d')
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.60, 0.045, 8, 32), new THREE.MeshStandardMaterial({ color: '#e0bd6b', roughness: 0.55 }))
+    rim.rotation.x = Math.PI / 2
+    rim.position.set(0, 1.24, 0)
+    this.bell.add(rim)
+    sphere(this.bell, 0.11, [0, 1.15, 0], '#a98945')
+    glow(this.bell, [0, 1.65, -0.40], '#f5dc90', 2.2, 0.28)
     label(this.bell, '雨铃', [0, this.level.goalY > 1 ? 2.75 : 3.25, 0], '#ffe498', 20)
     this.buildScenery()
     if (this.player.model) this.scene.add(this.player.model)
+    this.shadowY = 0
+    this.playerShadow = blobShadow(this.scene)
+    this.playerShadow.position.set(0, 0.025, 0)
     this.sound.setMusic(this.level.id === 1 ? 'meadow' : this.level.id === 2 ? 'thorn_forest' : this.level.id === 3 ? 'frost_exploration' : 'rain_exploration')
   }
 
@@ -246,9 +277,16 @@ export class Game {
   }
 
   private buildScenery(): void {
-    for (let i = 0; i < 22; i++) {
-      const hill = sphere(this.scene, 4.6, [i * 11 - 8, 0.1, -12], this.level.id === 1 ? '#a8bdb2' : this.level.id === 2 ? '#273346' : '#607e83', [1.8, 0.72, 0.85])
-      hill.castShadow = false
+    const hillColors = this.level.id === 1 ? ['#bdd1c7', '#a5bda9'] : this.level.id === 2 ? ['#303a50', '#283143'] : this.level.id === 3 ? ['#89a4ad', '#718e99'] : ['#829d9e', '#668587']
+    for (let i = 0; i < Math.ceil(this.level.goalX / 9) + 4; i++) {
+      const farHill = sphere(this.scene, 4.4, [i * 9 - 12, -0.55, -16], hillColors[0], [1.9, 0.38 + (i % 3) * 0.025, 0.85])
+      farHill.castShadow = false
+      farHill.receiveShadow = false
+      if (i % 2 === 0) {
+        const nearHill = sphere(this.scene, 3.8, [i * 9 - 7, -0.65, -10], hillColors[1], [1.65, 0.30 + (i % 3) * 0.025, 0.80])
+        nearHill.castShadow = false
+        nearHill.receiveShadow = false
+      }
     }
     for (let i = 0; i < 70; i++) {
       const x = (i * 3.47) % (this.level.goalX + 8) - 3
@@ -283,6 +321,11 @@ export class Game {
       sphere(this.scene, 0.64, [x + 0.50, 2.05, -4], leafColor, [1.05, 0.92, 0.85])
       flower(this.scene, x + 2.4, 0.08, this.level.id === 1 ? '#ead0cb' : '#b8c6d4')
     }
+    for (let i = 0; i < 28; i++) {
+      const x = (i * 7.13) % this.level.goalX
+      const color = this.level.id === 2 ? '#b7add7' : this.level.id === 3 ? '#d2eced' : '#f0dca0'
+      glow(this.scene, [x, 0.9 + (i % 5) * 0.48, -2.5], color, 0.13 + (i % 3) * 0.035, 0.42)
+    }
     if (this.level.id === 4) {
       this.waterSurface = box(this.scene, [this.level.goalX + 24, 0.12, 7], [this.level.goalX / 2, -0.72, 0], '#526f7c')
       this.waterSurface.castShadow = false
@@ -306,6 +349,7 @@ export class Game {
     const digitalMove = (this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touchKeys.has('right') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touchKeys.has('left') ? 1 : 0)
     this.pending.move = digitalMove || this.touchMove
     this.player.update(dt, this.pending)
+    this.updatePlayerShadow()
     this.pending = { move: this.pending.move, jump: false, kick: false, interact: false, poop: false }
     this.enemies.forEach((enemy) => enemy.update(dt))
     this.updateMusic()
@@ -327,6 +371,16 @@ export class Game {
       this.sound.playSfx('checkpoint', -9)
       this.hud.showMessage('嫩草光点：已记录检查点', 1.8)
     }
+  }
+
+  private updatePlayerShadow(): void {
+    if (!this.playerShadow) return
+    if (this.player.onFloor && this.player.floor) this.shadowY = this.player.floor.top
+    const height = Math.max(0, this.player.y - this.shadowY)
+    this.playerShadow.position.set(this.player.x, this.shadowY + 0.025, 0)
+    this.playerShadow.scale.setScalar(1 + Math.min(0.5, height * 0.15))
+    const shadowMaterial = this.playerShadow.material as THREE.MeshBasicMaterial
+    shadowMaterial.opacity = 0.28 / (1 + height * 1.4)
   }
 
   private updateWeather(dt: number): void {

@@ -213,7 +213,7 @@ export class HUD {
   }
 
   updateStats(): void {
-    this.stats.innerHTML = `<strong>萝小草</strong><br>${'♥'.repeat(this.game.player.health)}${'♡'.repeat(Math.max(0, 3 - this.game.player.health))}<br><span>饱饱 ${'●'.repeat(this.game.player.fullness)}${'○'.repeat(Math.max(0, 3 - this.game.player.fullness))}</span>`
+    this.stats.innerHTML = `<strong>萝小草</strong><br><span class="health">${'♥'.repeat(this.game.player.health)}${'♡'.repeat(Math.max(0, 3 - this.game.player.health))}</span><br><span>饱饱 ${'●'.repeat(this.game.player.fullness)}${'○'.repeat(Math.max(0, 3 - this.game.player.fullness))}</span>`
   }
 
   updateObjectives(): void {
