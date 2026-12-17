@@ -18,6 +18,7 @@ export class HUD {
   valleyButton: HTMLButtonElement
   frostButton: HTMLButtonElement
   rainButton: HTMLButtonElement
+  moonReturnButton: HTMLButtonElement
   private listeners: Array<() => void> = []
 
   constructor(public game: Game) {
@@ -41,6 +42,10 @@ export class HUD {
     this.valleyButton = document.createElement('button')
     this.frostButton = document.createElement('button')
     this.rainButton = document.createElement('button')
+    this.moonReturnButton = this.button('月光回返', () => this.game.tryMoonReturn())
+    this.moonReturnButton.id = 'moon-return'
+    this.moonReturnButton.style.display = 'none'
+    this.root.append(this.moonReturnButton)
     this.buildStart()
     this.buildPause()
     this.touch = this.buildTouch()
@@ -216,19 +221,26 @@ export class HUD {
   }
 
   updateStats(): void {
-    this.stats.innerHTML = `<strong>萝小草</strong><br><span class="health">${'♥'.repeat(this.game.player.health)}${'♡'.repeat(Math.max(0, 3 - this.game.player.health))}</span><br><span>饱饱 ${'●'.repeat(this.game.player.fullness)}${'○'.repeat(Math.max(0, 3 - this.game.player.fullness))}</span>`
+    const airJump = this.game.doubleJumpUnlocked && this.game.level.id > 1 ? `<span class="air-jump">${this.game.player.airJumpsUsed ? '◇' : '◆'} 月影</span>` : ''
+    this.stats.innerHTML = `<strong>萝小草</strong><span class="health">${'♥'.repeat(this.game.player.health)}${'♡'.repeat(Math.max(0, 3 - this.game.player.health))}</span><br><span>饱饱 ${'●'.repeat(this.game.player.fullness)}${'○'.repeat(Math.max(0, 3 - this.game.player.fullness))}${airJump}</span>`
   }
 
   updateObjectives(): void {
-    this.objectives.innerHTML = `✿ ${this.game.clovers} / 5　🌱 ${this.game.grownNurseries} / 6`
+    if (this.game.level.id === 2) {
+      const nextX = this.game.nextMoonBudX()
+      const direction = nextX === null ? '花径已点亮' : `${nextX < this.game.player.x ? '←' : '→'} ${Math.max(0, Math.round(Math.abs(nextX - this.game.player.x)))}m`
+      this.objectives.innerHTML = `<span class="objective-moon">月华花 ${this.game.openedBuds} / 5 · ${direction}</span><span class="objective-secondary">✿ ${this.game.clovers} / 5　苗圃 ${this.game.grownNurseries} / ${this.game.level.nurseries.length}</span>`
+      return
+    }
+    this.objectives.innerHTML = `✿ ${this.game.clovers} / 5　🌱 ${this.game.grownNurseries} / ${this.game.level.nurseries.length}`
   }
 
   updateSettings(): void {
     this.soundButton.textContent = this.game.soundEnabled ? '声音：开启' : '声音：关闭'
     const levels = [
       { button: this.valleyButton, unlocked: this.game.valleyUnlocked, title: '第二关 · 月蚀荆棘林', requirement: '完成第一关解锁' },
-      { button: this.frostButton, unlocked: this.game.frostUnlocked, title: '第三关 · 霜星洞窟', requirement: '完成第二关解锁' },
-      { button: this.rainButton, unlocked: this.game.rainUnlocked, title: '第四关 · 雨啸泽国', requirement: '完成第三关解锁' },
+      { button: this.frostButton, unlocked: this.game.frostUnlocked, title: '第三关 · 雨啸泽国', requirement: '完成第二关解锁' },
+      { button: this.rainButton, unlocked: this.game.rainUnlocked, title: '第四关 · 霜星洞窟', requirement: '完成第三关解锁' },
     ]
     levels.forEach(({ button, unlocked, title, requirement }) => {
       button.textContent = unlocked ? title : `${title} · 未解锁`
@@ -241,6 +253,10 @@ export class HUD {
     this.message.textContent = text
     this.message.style.display = ''
     this.game.messageTimer = duration
+  }
+
+  setMoonReturn(visible: boolean): void {
+    this.moonReturnButton.style.display = visible ? '' : 'none'
   }
 
   showRegion(name: string, goal: string): void {
@@ -291,7 +307,7 @@ export class HUD {
     const card = document.createElement('div')
     card.className = 'result-card'
     const title = document.createElement('h2')
-    const allComplete = this.game.clovers === 5 && this.game.grownNurseries === 6 && this.game.openedBuds === this.game.level.budTotal
+    const allComplete = this.game.clovers === 5 && this.game.grownNurseries === this.game.level.nurseries.length && this.game.openedBuds === this.game.level.budTotal
     title.textContent = allComplete && this.game.level.id === 1 ? '草原全收集！' : '雨铃响啦！'
     const subtitle = document.createElement('p')
     subtitle.textContent = this.game.level.resultSubtitle
@@ -299,7 +315,7 @@ export class HUD {
     stats.className = 'result-badges'
     const badges = [
       { label: '三叶草', value: this.game.clovers, total: 5 },
-      { label: '苗圃', value: this.game.grownNurseries, total: 6 },
+      { label: '苗圃', value: this.game.grownNurseries, total: this.game.level.nurseries.length },
       { label: '花苞', value: this.game.openedBuds, total: this.game.level.budTotal },
     ]
     badges.forEach(({ label, value, total }) => {
@@ -311,6 +327,24 @@ export class HUD {
     const next = this.button(this.game.level.id === 1 ? '进入第二关' : this.game.level.id === 2 ? '进入第三关' : this.game.level.id === 3 ? '进入第四关' : '再玩一次', () => this.game.resultAction(), true)
     const restart = this.button('重玩本关', () => this.game.restartLevel())
     card.append(title, subtitle, stats, next, restart)
+    this.result.replaceChildren(card)
+    this.result.style.display = ''
+  }
+
+  showGemReward(): void {
+    const card = document.createElement('div')
+    card.className = 'result-card gem-card'
+    const icon = document.createElement('div')
+    icon.className = 'gem-icon'
+    const title = document.createElement('h2')
+    title.textContent = '获得月露宝石'
+    const skill = document.createElement('h3')
+    skill.textContent = '月影二跃'
+    const note = document.createElement('p')
+    note.textContent = '在空中再按一次跳跃，就能再次跃起。之后的关卡都可以使用。'
+    const next = this.button('镶嵌宝石，进入第二关', () => this.game.resultAction(), true)
+    const restart = this.button('先留在这里 · 重玩第一关', () => this.game.restartLevel())
+    card.append(icon, title, skill, note, next, restart)
     this.result.replaceChildren(card)
     this.result.style.display = ''
   }

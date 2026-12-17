@@ -1,0 +1,135 @@
+
+html, body, #root { height: 100dvh; }
+#hud-root { position: fixed; inset: 0; }
+
+@media (pointer: coarse) and (orientation: portrait), (max-width: 500px) and (orientation: portrait) {
+  .hud-panel {
+    padding: 8px 10px;
+    border-radius: 13px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  #hud-stats {
+    top: calc(8px + env(safe-area-inset-top));
+    left: calc(8px + env(safe-area-inset-left));
+    min-width: 0;
+  }
+  #hud-stats strong { margin-right: 6px; font-size: 13px; }
+  #hud-stats span { font-size: 12px; }
+  #hud-stats .health { font-size: 17px; letter-spacing: 1px; }
+  #hud-objectives {
+    top: calc(8px + env(safe-area-inset-top));
+    right: calc(8px + env(safe-area-inset-right));
+    max-width: 56vw;
+    text-align: right;
+  }
+  #hud-message {
+    top: calc(96px + env(safe-area-inset-top));
+    width: calc(100vw - 20px);
+    max-height: 72px;
+    overflow: hidden;
+    padding: 8px 12px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  #hud-region {
+    top: calc(154px + env(safe-area-inset-top));
+    gap: 7px;
+    max-width: calc(100vw - 24px);
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  #moon-return {
+    top: calc(66px + env(safe-area-inset-top));
+    right: calc(8px + env(safe-area-inset-right));
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  #hud-hint {
+    bottom: calc(218px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: calc(100vw - 32px);
+    padding: 6px 10px;
+    border: 0;
+    background: rgb(52 63 54 / 68%);
+    box-shadow: none;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .world-label { font-size: 11px !important; }
+
+  .touch-dial {
+    left: calc(12px + env(safe-area-inset-left));
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    width: 108px;
+    height: 108px;
+  }
+  .touch-dial-knob { width: 50px; height: 50px; }
+  .touch-dial::before, .touch-dial::after { font-size: 18px; }
+  .touch-dial::before { left: 7px; }
+  .touch-dial::after { right: 7px; }
+  .touch-actions {
+    right: calc(12px + env(safe-area-inset-right));
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(2, 60px);
+    gap: 9px;
+  }
+  .touch-actions button {
+    width: 60px;
+    height: 60px;
+    font-size: 14px;
+    line-height: 1.25;
+    box-shadow: 0 4px 14px rgb(21 28 25 / 12%);
+  }
+  .touch-actions button:active { background: rgb(231 220 181 / 88%); }
+  .touch-actions button:last-child {
+    right: 0;
+    bottom: 142px;
+    width: 48px;
+    height: 48px;
+    font-size: 14px;
+  }
+
+  .menu-overlay { padding: 12px; overflow-y: auto; }
+  .start-card {
+    flex-direction: column;
+    gap: 13px;
+    width: min(420px, 100%);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    padding: 16px;
+    border-radius: 22px;
+  }
+  .start-preview {
+    display: grid;
+    flex: 0 0 145px;
+    height: 145px;
+    min-height: 0;
+    border-radius: 16px;
+  }
+  .start-preview img { width: auto; max-width: 100%; height: 145px; object-fit: contain; }
+  .start-content { gap: 10px; }
+  .start-content h1 { font-size: 30px; }
+  .start-content h2 { font-size: 20px; }
+  .start-content p { font-size: 14px; line-height: 1.45; }
+  .start-content button { min-height: 44px; padding: 9px 14px; }
+  .pause-card, .result-card, .defeat-card {
+    gap: 10px;
+    width: min(420px, 100%);
+    max-height: calc(100dvh - 24px);
+    padding: 16px;
+    border-radius: 20px;
+  }
+  .pause-card h2, .result-card h2, .defeat-card h2 { font-size: 22px; }
+  .pause-card p, .result-card p, .defeat-card p { font-size: 14px; }
+  .pause-card button, .result-card button, .defeat-card button { min-height: 44px; padding: 9px 14px; }
+  .result-badges { gap: 6px; }
+  .result-badges span { padding: 8px 4px; font-size: 12px; }
+}
+
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 700px) {
+  .start-preview { flex-basis: 105px; height: 105px; }
+  .start-preview img { height: 105px; }
+  #hud-message { top: calc(88px + env(safe-area-inset-top)); }
+  #hud-hint { bottom: calc(208px + env(safe-area-inset-bottom)); }
+}

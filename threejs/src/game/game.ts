@@ -5,9 +5,11 @@ import { HUD } from './hud'
 import { Player } from './player'
 import { Enemy, Icicle, Strike, Wave } from './entities'
 import { LEVELS } from './levels/data'
-import { blobShadow, box, clover as makeClover, cylinder, dandelion as makeDandelion, flower, flowerBud as makeFlowerBud, glow, grass as makeGrass, hitEffect, kickEffect, label, platform, removeVisual, skyGradient, sphere } from './visuals'
+import { blobShadow, box, clover as makeClover, cylinder, dandelion as makeDandelion, doubleJumpEffect, flower, flowerBud as makeFlowerBud, glow, grass as makeGrass, hitEffect, kickEffect, label, platform, removeVisual, skyGradient, sphere } from './visuals'
 import type { LevelId, LevelSpec, LeafSpec, PlatformRuntime, SaveData } from './types'
 import { SoundBank } from './sound'
+import { createScenery } from './scenery'
+import type { SceneryLayer } from './scenery'
 
 export interface PlayerInput {
   move: number
@@ -57,6 +59,7 @@ export class Game {
   platforms: PlatformRuntime[] = []
   leaves: Array<PlatformRuntime & { spec: LeafSpec }> = []
   phasePlatforms: PlatformRuntime[] = []
+  private phaseRings: Array<{ body: PlatformRuntime, ring: THREE.Mesh }> = []
   enemies: Enemy[] = []
   waves: Wave[] = []
   strikes: Strike[] = []
@@ -73,9 +76,11 @@ export class Game {
   regionTimer = 0
   soundEnabled = true
   cameraFeedback = true
-  valleyUnlocked = false
+  valleyUnlocked = true
   frostUnlocked = false
   rainUnlocked = false
+  doubleJumpUnlocked = false
+  doubleJumpTutorialShown = false
   mode: Mode = 'title'
   sessionStarted = false
   respawnPoint = new THREE.Vector3(0, 0.15, 0)
@@ -86,9 +91,10 @@ export class Game {
   private pending: PlayerInput = { move: 0, jump: false, jumpReleased: false, kick: false, interact: false, poop: false }
   private nurseryStates: NurseryState[] = []
   private dandelionStates: DandelionState[] = []
-  private budStates: Array<{ x: number, mesh: THREE.Group, bud: THREE.Group, blossom: THREE.Group, bloomed: boolean, bloomTime: number, label: ReturnType<typeof label> }> = []
+  private budStates: Array<{ x: number, mesh: THREE.Group, bud: THREE.Group, blossom: THREE.Group, guideGlow: THREE.Sprite | null, bloomed: boolean, bloomTime: number, label: ReturnType<typeof label> }> = []
   private cloverStates: Array<{ mesh: THREE.Group, collected: boolean }> = []
   private hayStates: Array<{ x: number, targetX: number, mesh: THREE.Group, hits: number, body: PlatformRuntime, marker: ReturnType<typeof label> }> = []
+  private hayDrops: Array<{ x: number, y: number, vx: number, vy: number, mesh: THREE.Group, collected: boolean }> = []
   private grassStates: Array<{ x: number, y: number, mesh: THREE.Group, marker: ReturnType<typeof label>, halo: THREE.Sprite, motes: THREE.Group, fullScale: number, eaten: boolean, regrow: number }> = []
   private bossSafetyFloor: PlatformRuntime | null = null
   private bell: THREE.Group | null = null
@@ -96,13 +102,21 @@ export class Game {
   private bellSwing = 0
   private celebration: Array<{ mesh: THREE.Mesh, vx: number, vy: number, life: number }> = []
   private rainMeshes: THREE.Mesh[] = []
+  private cloudStates: Array<{ mesh: THREE.Group, baseX: number, phase: number }> = []
+  private parallaxLayers: SceneryLayer[] = []
+  private crownStates: Array<{ mesh: THREE.Object3D, phase: number }> = []
   private loosePoops: THREE.Mesh[] = []
   private groundParts: PlatformRuntime[] = []
+  private checkpointStates: Array<{ x: number, root: THREE.Group, light: THREE.Mesh, halo: THREE.Sprite, signFace: THREE.Mesh, activated: boolean }> = []
   private sun: THREE.DirectionalLight | null = null
   private waterSurface: THREE.Mesh | null = null
   private playerShadow: THREE.Mesh | null = null
   private shadowY = 0
   private journeyStage = -1
+  private objectiveTimer = 0
+  private moonMissedIndex = -1
+  private moonPathSegments: Array<{ index: number, objects: THREE.Object3D[] }> = []
+  private moonAmbient: THREE.HemisphereLight | null = null
   private hitStop = 0
   private cameraShake = 0
   private disposed = false
@@ -134,6 +148,10 @@ export class Game {
     window.addEventListener('blur', this.onBlur)
     this.onResize()
     this.loadPreferences()
+    if (this.level.id > 1) {
+      this.doubleJumpUnlocked = true
+      this.savePreferences()
+    }
     void this.initialize()
   }
 
@@ -148,15 +166,20 @@ export class Game {
   private buildLevel(): void {
     this.labelRenderer.domElement.replaceChildren()
     this.journeyStage = -1
+    this.objectiveTimer = 0
+    this.moonMissedIndex = -1
+    this.moonPathSegments = []
+    this.moonAmbient = null
     this.hitStop = 0
     this.regionTimer = 0
     this.hud.region.style.display = 'none'
     if (this.scene.background instanceof THREE.CanvasTexture) this.scene.background.dispose()
     this.scene = new THREE.Scene()
-    const skyColors = this.level.id === 1 ? ['#d8e9ec', '#f3e7cb'] : this.level.id === 2 ? ['#111728', '#34364f'] : this.level.id === 3 ? ['#617f93', '#aec6c8'] : ['#435d6d', '#91aaa8']
+    const skyColors = this.level.id === 1 ? ['#d8e9ec', '#f3e7cb'] : this.level.id === 2 ? ['#111728', '#34364f'] : this.level.id === 4 ? ['#617f93', '#aec6c8'] : ['#435d6d', '#91aaa8']
     this.scene.background = skyGradient(skyColors[0], skyColors[1])
     this.scene.fog = new THREE.Fog(this.level.background, 27, 58)
-    this.scene.add(new THREE.HemisphereLight(skyColors[0], this.level.earth, this.level.id === 2 ? 1.05 : 1.55))
+    this.moonAmbient = new THREE.HemisphereLight(skyColors[0], this.level.earth, this.level.id === 2 ? 1.05 : 1.55)
+    this.scene.add(this.moonAmbient)
     this.scene.add(new THREE.AmbientLight(0xfff8ed, this.level.id === 2 ? 0.20 : 0.28))
     const sun = new THREE.DirectionalLight(0xfff5e7, this.level.id === 2 ? 1.25 : 2.0)
     this.sun = sun
@@ -180,6 +203,7 @@ export class Game {
     this.platforms = []
     this.leaves = []
     this.phasePlatforms = []
+    this.phaseRings = []
     this.enemies = []
     this.waves = []
     this.strikes = []
@@ -189,9 +213,14 @@ export class Game {
     this.budStates = []
     this.cloverStates = []
     this.hayStates = []
+    this.hayDrops = []
     this.grassStates = []
     this.groundParts = []
+    this.checkpointStates = []
     this.loosePoops = []
+    this.cloudStates = []
+    this.parallaxLayers = []
+    this.crownStates = []
     this.bossSafetyFloor = null
     this.bell = null
     this.bellClapper = null
@@ -203,12 +232,15 @@ export class Game {
     this.player.y = 0.15
     this.player.vx = 0
     this.player.vy = 0
+    this.player.facing = 1
     this.player.action = ''
     this.player.actionTimer = 0
     this.player.attackPending = false
     this.player.dropKicking = false
     this.player.jumpBuffer = 0
     this.player.coyoteTimer = 0
+    this.player.airJumpsUsed = 0
+    this.player.lockedJumpHintCooldown = 0
     this.player.bufferedAction = ''
     this.player.bufferedActionTimer = 0
     this.player.invulnerability = 0
@@ -229,21 +261,30 @@ export class Game {
     this.platforms.push(platform(this.scene, { x: rightEdge + 2, y: -0.5, w: 4, h: 1 }, this.level.earth, this.level.turf))
     this.platforms.push(platform(this.scene, { x: leftEdge - 3.85, y: 1.5, w: 0.30, h: 4 }, this.level.earth, this.level.turf))
     this.platforms.push(platform(this.scene, { x: rightEdge + 3.85, y: 1.5, w: 0.30, h: 4 }, this.level.earth, this.level.turf))
-    const boundaryColor = this.level.id === 1 ? '#6a6b52' : '#f2e5bd'
-    label(this.scene, '起点 · 安全区', [leftEdge + 1.55, 1.15, -0.75], boundaryColor, 15)
-    label(this.scene, '终点 · 安全区', [rightEdge - 0.85, 1.15, -0.75], boundaryColor, 15)
     for (const spec of this.level.platforms) {
-      const body = platform(this.scene, spec, this.level.earth, this.level.turf)
+      const finalStepIndex = this.level.id === 2 && spec.x >= 163 ? Math.min(4, Math.round((spec.x - 163) / 5)) : -1
+      const stepColors = ['#668e84', '#719b8d', '#82aa97', '#97b8a4', '#b0c6ae']
+      const body = platform(this.scene, spec, finalStepIndex >= 0 ? '#514357' : this.level.earth, finalStepIndex >= 0 ? stepColors[finalStepIndex] : this.level.turf)
+      if (finalStepIndex >= 0) {
+        glow(body.mesh, [0, body.h / 2 + 0.18, -0.35], '#c5b2df', 1.0 + finalStepIndex * 0.15, 0.18)
+        const stepFlower = flower(body.mesh, 0.95, body.h / 2 + 0.04, '#d2add4')
+        stepFlower.scale.setScalar(0.45)
+      }
       this.platforms.push(body)
-      if ((this.level.id === 3 && spec.x === 209) || (this.level.id === 4 && spec.x === 227)) {
+      if ((this.level.id === 4 && spec.x === 209) || (this.level.id === 3 && spec.x === 227)) {
         body.active = false
         body.mesh.visible = false
         this.bossSafetyFloor = body
       }
     }
     for (const spec of this.level.phasePlatforms ?? []) {
-      const body = platform(this.scene, spec, '#514357', '#82a591')
+      const body = platform(this.scene, spec, '#5e567c', '#b4a6d0')
       body.phase = { period: 6.5, duration: 4.6, offset: spec.offset }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.025, 6, 32), new THREE.MeshBasicMaterial({ color: '#eee1ff', transparent: true, depthWrite: false }))
+      ring.rotation.x = Math.PI / 2
+      ring.position.set(0, body.h / 2 + 0.24, 0.25)
+      body.mesh.add(ring)
+      this.phaseRings.push({ body, ring })
       body.mesh.traverse((child) => {
         if (!(child instanceof THREE.Mesh)) return
         child.material = (child.material as THREE.Material).clone()
@@ -254,11 +295,7 @@ export class Game {
       this.phasePlatforms.push(body)
       this.platforms.push(body)
     }
-    if (this.phasePlatforms.length) label(this.scene, '月影台 · 变淡后会熄灭', [64.5, 1.35, -0.3], '#d6cee8', 15)
-    if (this.level.id === 2) {
-      label(this.scene, '幽光浮叶 · 等待靠近再起跳', [43.5, 1.55, -0.4], '#c4d9ce', 14)
-      label(this.scene, '月华花阶 · 沿路照料花苞', [146, 2.35, -0.4], '#e0d1e5', 15)
-    }
+    if (this.phasePlatforms.length) label(this.scene, '月影桥', [44, 1.35, -0.3], '#d6cee8', 14)
     for (const spec of this.level.leaves) {
       const body = platform(this.scene, { ...spec, stable: true }, this.level.earth, this.level.turf)
       this.leaves.push({ ...body, spec })
@@ -284,11 +321,11 @@ export class Game {
       this.grassStates.push({ x, y, mesh, marker, halo, motes, fullScale, eaten: false, regrow: 0 })
     })
     this.level.nurseries.forEach((spec) => {
-      const soil = cylinder(this.scene, 0.74, 0.82, 0.12, [spec.x, 0.16, 0], this.level.id === 3 ? '#8bb6c0' : '#776553')
+      const soil = cylinder(this.scene, 0.74, 0.82, 0.12, [spec.x, 0.16, 0], this.level.id === 4 ? '#8bb6c0' : '#776553')
       soil.name = `nursery-${spec.x}`
       for (let pebble = 0; pebble < 7; pebble++) {
         const angle = pebble * Math.PI * 2 / 7
-        sphere(this.scene, 0.075, [spec.x + Math.cos(angle) * 0.64, 0.24, Math.sin(angle) * 0.58], this.level.id === 3 ? '#c0d5d5' : '#b9a58a', [1.1, 0.65, 0.85])
+        sphere(this.scene, 0.075, [spec.x + Math.cos(angle) * 0.64, 0.24, Math.sin(angle) * 0.58], this.level.id === 4 ? '#c0d5d5' : '#b9a58a', [1.1, 0.65, 0.85])
       }
       const marker = label(this.scene, '＋', [spec.x, 0.94, 0], this.level.id === 1 ? '#6d6245' : '#d7cba6', 18)
       const sprout = makeGrass(this.scene, spec.x, 0.22, this.level.id === 1 ? '#7fa268' : '#8eb5a8', true)
@@ -307,8 +344,9 @@ export class Game {
     this.level.buds.forEach((x) => {
       const y = this.budHeight(x)
       const { root, bud, blossom } = makeFlowerBud(this.scene, x, y, this.level.id === 1 ? '#edc7c6' : '#d2add4')
-      const budLabel = label(this.scene, '花苞 · J 照料', [x, y + 1.45, 0], this.level.id === 1 ? '#6c5b50' : '#f2e5cf', 14)
-      this.budStates.push({ x, mesh: root, bud, blossom, bloomed: false, bloomTime: 0, label: budLabel })
+      const guideGlow = this.level.id === 2 ? glow(root, [0, 0.65, -0.25], '#cbb5e4', 1.2, 0.32) : null
+      const budLabel = label(this.scene, this.level.id === 2 ? '月华花苞' : '花苞 · J 照料', [x, y + 1.45, 0], this.level.id === 1 ? '#6c5b50' : '#f2e5cf', 14)
+      this.budStates.push({ x, mesh: root, bud, blossom, guideGlow, bloomed: false, bloomTime: 0, label: budLabel })
     })
     this.level.dandelions.forEach((x) => {
       const { puff } = makeDandelion(this.scene, x, this.level.id === 1 ? 'meadow' : this.level.id === 2 ? 'moon' : 'frost')
@@ -317,11 +355,23 @@ export class Game {
       this.dandelionStates.push({ x, puff, marker, cooldown: 0, discovered: false, squash: 0 })
     })
     this.level.enemies.forEach((spec) => this.enemies.push(new Enemy(this, spec.kind, spec.x, spec.left, spec.right, spec.boss ?? false)))
-    if (this.level.id === 3) [44, 88, 132, 160].forEach((x) => this.icicles.push(new Icicle(this, x)))
+    if (this.level.id === 4) [44, 88, 132, 160].forEach((x) => this.icicles.push(new Icicle(this, x)))
     this.level.checkpoints.forEach((x) => {
-      cylinder(this.scene, 0.035, 0.05, 0.85, [x, 0.43, -0.6], '#e6d5a0')
-      sphere(this.scene, 0.12, [x, 0.92, -0.6], '#f2dfa0')
-      glow(this.scene, [x, 0.92, -0.75], '#f5dfa0', 1.15, 0.32)
+      const groundY = this.groundParts.find((body) => x >= body.left + 0.2 && x <= body.right - 0.2)?.top ?? 0
+      const root = new THREE.Group()
+      root.position.set(x, groundY, -1.15)
+      this.scene.add(root)
+      cylinder(root, 0.045, 0.065, 1.05, [0, 0.525, 0], '#765b43')
+      box(root, [0.88, 0.42, 0.12], [0, 1.04, 0], '#a8835c')
+      const signFace = box(root, [0.74, 0.29, 0.135], [0, 1.04, 0.025], '#e4cf9d')
+      for (let leaf = 0; leaf < 3; leaf++) {
+        const angle = leaf * Math.PI * 2 / 3 + Math.PI / 2
+        sphere(root, 0.048, [-0.20 + Math.cos(angle) * 0.055, 1.04 + Math.sin(angle) * 0.055, 0.105], '#8c9b62', [1, 1, 0.45])
+      }
+      box(root, [0.24, 0.035, 0.035], [0.16, 1.04, 0.105], '#b7a67c')
+      const light = sphere(root, 0.085, [0, 1.42, 0], '#f2dfa0', [1, 1, 0.75])
+      const halo = glow(root, [0, 1.42, -0.15], '#f5dfa0', 0.85, 0.32)
+      this.checkpointStates.push({ x, root, light, halo, signFace, activated: false })
     })
     this.level.hay.forEach((x) => {
       const mesh = new THREE.Group()
@@ -354,100 +404,56 @@ export class Game {
     sphere(clapper, 0.11, [0, -0.50, 0], '#a98945')
     glow(clapper, [0, 0, -0.40], '#f5dc90', 2.2, 0.28)
     label(this.bell, '雨铃', [0, this.level.goalY > 1 ? 2.75 : 3.25, 0], '#ffe498', 20)
+    this.buildMoonPath()
     this.buildScenery()
     if (this.player.model) this.scene.add(this.player.model)
     this.shadowY = 0
     this.playerShadow = blobShadow(this.scene)
     this.playerShadow.position.set(0, 0.025, 0)
-    this.sound.setMusic(this.level.id === 1 ? 'meadow' : this.level.id === 2 ? 'thorn_forest' : this.level.id === 3 ? 'frost_exploration' : 'rain_exploration')
+    this.sound.setMusic(this.level.id === 1 ? 'meadow' : this.level.id === 2 ? 'thorn_forest' : this.level.id === 4 ? 'frost_exploration' : 'rain_exploration')
   }
 
   private budHeight(x: number): number {
     if (this.level.id === 2) {
-      if (x === 151) return 0.79
-      if (x === 169) return 1.14
-      if (x === 184) return 2.14
+      if (x === 74) return 2.95
+      if (x === 177) return 4.94
     }
     return 0.10
   }
 
+  private buildMoonPath(): void {
+    if (this.level.id !== 2) return
+    for (let index = 0; index < this.level.buds.length; index++) {
+      const startX = this.level.buds[index]
+      const endX = this.level.buds[index + 1] ?? this.level.goalX
+      const startY = this.budHeight(startX) + 0.85
+      const endY = this.level.buds[index + 1] === undefined ? this.level.goalY + 0.8 : this.budHeight(endX) + 0.85
+      const objects: THREE.Object3D[] = []
+      for (let step = 1; step <= 7; step++) {
+        const progress = step / 8
+        const x = THREE.MathUtils.lerp(startX, endX, progress)
+        const y = THREE.MathUtils.lerp(startY, endY, progress) + Math.sin(progress * Math.PI) * 0.30
+        const mote = glow(this.scene, [x, y, -0.35], '#d0b9e5', 0.22, 0.58)
+        mote.visible = false
+        objects.push(mote)
+      }
+      this.moonPathSegments.push({ index, objects })
+    }
+  }
+
   private buildScenery(): void {
-    const hillColors = this.level.id === 1 ? ['#bdd1c7', '#a5bda9'] : this.level.id === 2 ? ['#303a50', '#283143'] : this.level.id === 3 ? ['#89a4ad', '#718e99'] : ['#829d9e', '#668587']
-    for (let i = 0; i < Math.ceil(this.level.goalX / 9) + 4; i++) {
-      const farHill = sphere(this.scene, 4.4, [i * 9 - 12, -0.55, -16], hillColors[0], [1.9, 0.38 + (i % 3) * 0.025, 0.85])
-      farHill.castShadow = false
-      farHill.receiveShadow = false
-      if (i % 2 === 0) {
-        const nearHill = sphere(this.scene, 3.8, [i * 9 - 7, -0.65, -10], hillColors[1], [1.65, 0.30 + (i % 3) * 0.025, 0.80])
-        nearHill.castShadow = false
-        nearHill.receiveShadow = false
-      }
-    }
-    for (let i = 0; i < 70; i++) {
-      const x = (i * 3.47) % (this.level.goalX + 8) - 3
-      const decorativeGrass = makeGrass(this.scene, x, 0.12, this.level.id === 1 ? '#92a882' : '#8eb5a8')
-      decorativeGrass.scale.setScalar(0.58)
-    }
-    for (let i = 0; i < 20; i++) {
-      const cloud = new THREE.Group()
-      cloud.position.set(i * 13 - 4, 4.7 + (i % 2) * 0.4, -13)
-      this.scene.add(cloud)
-      sphere(cloud, 0.75, [-0.65, 0, 0], this.level.id === 1 ? '#e4e7df' : '#637982', [1.1, 0.65, 0.7])
-      sphere(cloud, 0.90, [0, 0.2, 0], this.level.id === 1 ? '#e4e7df' : '#637982', [1, 0.72, 0.75])
-      sphere(cloud, 0.70, [0.75, -0.02, 0], this.level.id === 1 ? '#e4e7df' : '#637982', [1.15, 0.62, 0.7])
-    }
-    for (let i = 0; i < Math.ceil(this.level.goalX / 15); i++) {
-      const x = i * 15 + 5
-      if (this.level.id === 3) {
-        const stalactite = cylinder(this.scene, 0, 0.46 + (i % 3) * 0.10, 2.1 + (i % 2) * 0.7, [x, 5.6, -4], '#668595')
-        stalactite.rotation.z = Math.PI
-        cylinder(this.scene, 0, 0.20, 0.85 + (i % 3) * 0.2, [x + 3, 0.42, -3], '#a2c5ca')
-        continue
-      }
-      if (this.level.id === 2) {
-        cylinder(this.scene, 0.12, 0.18, 1.8, [x, 0.9, -4], '#4c5266')
-        sphere(this.scene, 0.85, [x, 1.9, -4], '#43445f', [1.35, 0.48, 1])
-        for (let dot = 0; dot < 3; dot++) sphere(this.scene, 0.07, [x - 0.35 + dot * 0.35, 2.12, -3.25], '#b5b5d0')
-        continue
-      }
-      const leafColor = this.level.id === 1 ? '#8fa98a' : '#587d78'
-      cylinder(this.scene, 0.10, 0.16, 2.1, [x, 1.0, -4], this.level.id === 1 ? '#887461' : '#4a5e61')
-      sphere(this.scene, 0.82, [x, 2.30, -4], leafColor, [1.1, 1.0, 0.85])
-      sphere(this.scene, 0.68, [x - 0.52, 2.02, -4], leafColor, [1.1, 0.9, 0.85])
-      sphere(this.scene, 0.64, [x + 0.50, 2.05, -4], leafColor, [1.05, 0.92, 0.85])
-      const decorativeFlower = flower(this.scene, x + 2.4, 0.08, this.level.id === 1 ? '#ead0cb' : '#b8c6d4')
-      decorativeFlower.scale.setScalar(0.58)
-    }
-    for (let i = 0; i < 28; i++) {
-      const x = (i * 7.13) % this.level.goalX
-      const color = this.level.id === 2 ? '#b7add7' : this.level.id === 3 ? '#d2eced' : '#f0dca0'
-      glow(this.scene, [x, 0.9 + (i % 5) * 0.48, -2.5], color, 0.13 + (i % 3) * 0.035, 0.42)
-    }
-    if (this.level.id === 2) {
-      for (const [x, width] of [[46, 6], [73, 24], [100, 6], [120, 6], [140, 6]]) {
-        const water = box(this.scene, [width, 0.10, 5], [x, -0.72, 0], '#26233c')
-        water.castShadow = false
-      }
-      const moon = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), new THREE.MeshBasicMaterial({ color: '#d8d2b9', fog: false }))
-      moon.position.set(45, 4.5, -14)
-      this.scene.add(moon)
-      const eclipse = new THREE.Mesh(new THREE.CircleGeometry(1.17, 48), new THREE.MeshBasicMaterial({ color: '#1a2031', fog: false }))
-      eclipse.position.set(45.42, 4.66, -13.9)
-      this.scene.add(eclipse)
-    }
-    if (this.level.id === 4) {
-      this.waterSurface = box(this.scene, [this.level.goalX + 24, 0.12, 7], [this.level.goalX / 2, -0.72, 0], '#526f7c')
-      this.waterSurface.castShadow = false
-      for (let i = 0; i < 46; i++) {
-        const drop = box(this.scene, [0.018, 0.18 + (i % 3) * 0.035, 0.018], [(i * 1.7) % 13 - 6, (i * 0.71) % 6 + 0.3, -0.8 + (i % 3) * 0.6], '#b8cdd0')
-        this.rainMeshes.push(drop)
-      }
-    }
+    const runtime = createScenery(this.scene, this.level)
+    this.parallaxLayers = runtime.layers
+    this.cloudStates = runtime.clouds
+    this.crownStates = runtime.crowns
+    this.rainMeshes = runtime.rain
+    this.waterSurface = runtime.water
   }
 
   private update(dt: number): void {
     if (this.disposed) return
     this.time += dt
+    this.updateScenery()
     this.updateFinishEffects(dt)
     if (this.messageTimer > 0) {
       this.messageTimer -= dt
@@ -464,7 +470,7 @@ export class Game {
       return
     }
     this.updateWeather(dt)
-    this.updatePhasePlatforms()
+    this.updatePhasePlatforms(dt)
     this.updateLeaves()
     this.updateDandelions(dt)
     this.updateHay(dt)
@@ -485,10 +491,24 @@ export class Game {
     })
     this.updateGrass(dt)
     this.updateBuds(dt)
+    this.updateMoonProgress(dt)
     this.updateCheckpoints()
     this.updateCollectibles()
+    if (this.level.id === 2) {
+      this.objectiveTimer -= dt
+      if (this.objectiveTimer <= 0) {
+        this.objectiveTimer = 0.2
+        this.hud.updateObjectives()
+      }
+    }
     this.updateHints()
     this.updateCamera(dt)
+  }
+
+  private updateScenery(): void {
+    for (const layer of this.parallaxLayers) layer.group.position.x = this.camera.position.x * (1 - layer.factor)
+    for (const cloud of this.cloudStates) cloud.mesh.position.x = cloud.baseX + Math.sin(this.time * 0.07 + cloud.phase) * 1.8
+    for (const crown of this.crownStates) crown.mesh.rotation.z = Math.sin(this.time * 1.2 + crown.phase) * 0.018
   }
 
   private updateFinishEffects(dt: number): void {
@@ -522,17 +542,26 @@ export class Game {
     }
     if (next === this.journeyStage) return
     this.journeyStage = next
-    const stage = MEADOW_STAGES[next]
-    this.hud.showRegion(stage.name, stage.goal)
+    this.regionTimer = 0
+    this.hud.region.style.display = 'none'
   }
 
   private updateCheckpoints(): void {
     for (const x of this.level.checkpoints) {
-      if (x <= this.respawnPoint.x || this.player.x < x) continue
+      if (x <= this.respawnPoint.x || !this.player.onFloor || Math.abs(this.player.x - x) > 1.25) continue
       this.respawnPoint.set(x, 0.15, 0)
+      this.activateCheckpointVisual(x)
       this.sound.playSfx('checkpoint', -9)
-      this.hud.showMessage('嫩草光点：已记录检查点', 1.8)
     }
+  }
+
+  private activateCheckpointVisual(x: number): void {
+    const checkpoint = this.checkpointStates.find((state) => state.x === x)
+    if (!checkpoint || checkpoint.activated) return
+    checkpoint.activated = true
+    checkpoint.light.material = new THREE.MeshBasicMaterial({ color: '#a9d78d' })
+    checkpoint.halo.material.color.set('#a9d78d')
+    checkpoint.signFace.material = new THREE.MeshStandardMaterial({ color: '#c8d9a4', roughness: 0.78 })
   }
 
   private updatePlayerShadow(): void {
@@ -547,11 +576,11 @@ export class Game {
 
   private updateWeather(dt: number): void {
     this.strikeCooldown -= dt
-    if (this.level.id === 3 && this.player.x > 40 && this.time % 7 >= 5 && this.strikeCooldown <= 0 && !this.isRainSheltered(this.player.x)) {
+    if (this.level.id === 4 && this.player.x > 40 && this.time % 7 >= 5 && this.strikeCooldown <= 0 && !this.isRainSheltered(this.player.x)) {
       this.spawnStrike(this.player.x)
       this.strikeCooldown = 3.3
     }
-    if (this.level.id !== 4) return
+    if (this.level.id !== 3) return
     this.rainTime += dt
     const target = this.isStorm() ? 0.65 : 0
     this.waterLevel = THREE.MathUtils.lerp(this.waterLevel, target, Math.min(1, dt * 1.5))
@@ -572,8 +601,8 @@ export class Game {
   private updateMusic(): void {
     if (this.level.id < 3) return
     const boss = this.enemies.find((enemy) => enemy.boss)
-    const inBattle = boss && !boss.defeated && this.player.x > (this.level.id === 3 ? 190 : 202)
-    const track = this.level.id === 3 ? 'frost' : 'rain'
+    const inBattle = boss && !boss.defeated && this.player.x > (this.level.id === 4 ? 190 : 202)
+    const track = this.level.id === 4 ? 'frost' : 'rain'
     this.sound.setMusic(`${track}_${inBattle ? 'battle' : 'exploration'}`)
   }
 
@@ -588,6 +617,24 @@ export class Game {
       hay.body.left = hay.x - hay.body.w / 2
       hay.body.right = hay.x + hay.body.w / 2
     }
+    for (const drop of this.hayDrops) {
+      if (drop.collected) continue
+      drop.vy -= 12 * dt
+      drop.x += drop.vx * dt
+      drop.y = Math.max(0.12, drop.y + drop.vy * dt)
+      if (drop.y <= 0.12) drop.vy = 0
+      drop.mesh.position.set(drop.x, drop.y, 0.20)
+      if (Math.abs(this.player.x - drop.x) < 0.95 && Math.abs(this.player.y - drop.y) < 1.3) {
+        drop.collected = true
+        removeVisual(this.scene, drop.mesh)
+        this.player.fullness = Math.min(3, this.player.fullness + 1)
+        this.player.health = Math.min(3, this.player.health + 1)
+        this.hud.updateStats()
+        this.sound.playSfx('eat', -9)
+        this.hud.showMessage('干草补充了生命与饱饱值')
+      }
+    }
+    this.hayDrops = this.hayDrops.filter((drop) => !drop.collected)
   }
 
   private updateDandelions(dt: number): void {
@@ -616,7 +663,7 @@ export class Game {
     }
   }
 
-  private updatePhasePlatforms(): void {
+  private updatePhasePlatforms(dt: number): void {
     for (const body of this.phasePlatforms) {
       if (!body.phase) continue
       const cycle = (this.time + body.phase.offset) % body.phase.period
@@ -633,6 +680,15 @@ export class Game {
         this.player.onFloor = false
         this.player.floor = null
       }
+      body.mesh.position.y = THREE.MathUtils.lerp(body.mesh.position.y, body.baseY + (active ? 0 : -0.25), Math.min(1, dt * 9))
+    }
+    for (const { body, ring } of this.phaseRings) {
+      if (!body.phase) continue
+      const cycle = (this.time + body.phase.offset) % body.phase.period
+      const active = body.active
+      const progress = active ? Math.min(1, cycle / body.phase.duration) : 1
+      ring.scale.setScalar(1.05 - progress * 0.72)
+      ;(ring.material as THREE.MeshBasicMaterial).opacity = active ? 0.90 : 0.06
     }
   }
 
@@ -693,10 +749,20 @@ export class Game {
 
   private updateBuds(dt: number): void {
     const touch = window.matchMedia('(pointer: coarse)').matches
+    const nextMoonBud = this.level.id === 2 ? this.budStates.find((state) => !state.bloomed) : null
+    const moonIndex = nextMoonBud ? this.budStates.indexOf(nextMoonBud) + 1 : 5
     for (const state of this.budStates) {
       const distance = Math.abs(state.x - this.player.x)
-      state.label.visible = !state.bloomed && distance < 3
-      state.label.element.textContent = distance < 2.2 ? (touch ? '花苞 · 点吃草照料' : '花苞 · J 照料') : '花苞'
+      state.label.visible = !state.bloomed && distance < (this.level.id === 2 ? 5 : 3)
+      if (this.level.id === 2) {
+        state.label.element.textContent = state === nextMoonBud ? `月华花 ${moonIndex} / 5 · ${touch ? '点吃草照料' : 'J 照料'}` : `月华花苞 · ${touch ? '点吃草照料' : 'J 照料'}`
+      } else {
+        state.label.element.textContent = distance < 2.2 ? (touch ? '花苞 · 点吃草照料' : '花苞 · J 照料') : '花苞'
+      }
+      if (state.guideGlow) {
+        state.guideGlow.visible = state === nextMoonBud
+        ;(state.guideGlow.material as THREE.SpriteMaterial).opacity = 0.28 + Math.sin(this.time * 3) * 0.08
+      }
       state.bud.rotation.z = Math.sin(this.time * 1.9 + state.x) * 0.045
       state.blossom.rotation.z = Math.sin(this.time * 1.7 + state.x) * 0.035
       if (!state.bloomed || state.bloomTime <= 0) continue
@@ -705,6 +771,16 @@ export class Game {
       const scale = Math.min(1, progress * 1.35) + Math.sin(progress * Math.PI) * 0.12
       state.blossom.scale.setScalar(scale)
     }
+  }
+
+  private updateMoonProgress(dt: number): void {
+    if (this.level.id !== 2) return
+    for (const segment of this.moonPathSegments) {
+      const visible = this.openedBuds > segment.index
+      segment.objects.forEach((object) => { object.visible = visible })
+    }
+    if (this.moonAmbient) this.moonAmbient.intensity = THREE.MathUtils.lerp(this.moonAmbient.intensity, 1.05 + this.openedBuds * 0.08, Math.min(1, dt * 2))
+    if (this.sun) this.sun.intensity = THREE.MathUtils.lerp(this.sun.intensity, 1.25 + this.openedBuds * 0.06, Math.min(1, dt * 2))
   }
 
   private updateCollectibles(): void {
@@ -718,13 +794,16 @@ export class Game {
         removeVisual(this.scene, clover.mesh)
         this.sound.playSfx('collect', -7)
         this.hud.updateObjectives()
-        this.hud.showMessage(this.clovers === 5 ? '金色三叶草全部找到啦！' : `找到金色三叶草 ${this.clovers} / 5`, this.clovers === 5 ? 3 : 2.2)
+        if (this.clovers === 5) this.hud.showMessage('金色三叶草全部找到啦！', 3)
       }
     }
   }
 
   private getCameraLookAhead(): number {
-    return Math.min(2.2, (this.camera.right - this.camera.left) * 0.18)
+    const width = this.camera.right - this.camera.left
+    const portrait = window.innerHeight > window.innerWidth
+    if (portrait) return Math.min(2.2, width * 0.26) * this.player.facing
+    return Math.min(2.2, width * 0.18)
   }
 
   private missingCloverHint(): string {
@@ -732,6 +811,13 @@ export class Game {
     if (!remaining.length) return '三叶草全部找到了'
     const nearest = remaining.reduce((best, state) => Math.abs(state.mesh.position.x - this.player.x) < Math.abs(best.mesh.position.x - this.player.x) ? state : best)
     const x = nearest.mesh.position.x
+    if (this.level.id === 2) {
+      if (x < 20) return '入口小高台还有三叶草'
+      if (x < 45) return '第一朵蒲公英的高台还有三叶草'
+      if (x < 80) return '月影岛的高台还有三叶草'
+      if (x > 105) return '浮叶谷的高台还有三叶草'
+      return '第二朵蒲公英的高台还有三叶草'
+    }
     if (x < 20) return '入口小高台还有三叶草'
     if (x < 45) return '第二处高台还有三叶草'
     if (x < 78) return '第一朵蒲公英的高台还有三叶草'
@@ -755,13 +841,27 @@ export class Game {
       else if (enemy.kind === 'mushroom') hint = '雨菇打开时先躲开，收伞后后踢'
       else hint = '留意冲撞预警，躲开后再后踢'
     }
-    if (this.hayStates.some((hay) => Math.abs(hay.x - this.player.x) < 2.2)) hint = `${kick}干草捆 · 两次后踢散开`
+    if (this.hayStates.some((hay) => Math.abs(hay.x - this.player.x) < 2.2)) hint = `${kick}干草捆 · 两次后踢掉落补给`
+    if (this.level.id === 2) {
+      const next = this.budStates.find((state) => !state.bloomed)
+      if (next && next.x < this.player.x - 2) {
+        const index = this.budStates.indexOf(next)
+        hint = `第 ${index + 1} 朵月华花在身后 · 返回发光花苞`
+        if (this.moonMissedIndex !== index) {
+          this.moonMissedIndex = index
+          this.hud.showMessage('身后还有未开放的月华花，沿柔光回去看看吧', 2.6)
+        }
+      } else {
+        this.moonMissedIndex = -1
+      }
+    }
     if (this.bell && Math.abs(this.bell.position.x - this.player.x) < 3.2) {
       const boss = this.enemies.find((candidate) => candidate.boss && !candidate.defeated)
-      hint = boss ? (this.level.id === 3 ? '先用六次后踢击碎守望者冰甲' : '先用三次后踢安抚雨瞳苔灵') : `${kick}雨铃`
+      hint = boss ? (this.level.id === 4 ? '先用六次后踢击碎守望者冰甲' : '先用三次后踢安抚雨瞳苔灵') : `${kick}雨铃`
       if (!boss && this.clovers < 5) hint += ` · ${this.missingCloverHint()}`
     }
     if (!hint && this.player.x < 6) hint = touch ? '左侧转盘移动 · 右侧按钮跳跃与后踢' : 'A / D 移动　Space 跳跃　J 吃草　K 后踢'
+    this.hud.setMoonReturn(this.canMoonReturn())
     this.hud.showHint(hint)
   }
 
@@ -770,8 +870,9 @@ export class Game {
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, targetX, Math.min(1, dt * 3.5))
     this.cameraShake = Math.max(0, this.cameraShake - dt * 0.8)
     const shake = this.cameraFeedback ? Math.sin(this.time * 75) * this.cameraShake : 0
-    this.camera.position.y = 4.8 + THREE.MathUtils.clamp(this.player.y * 0.16, 0, 1) + shake
-    this.camera.lookAt(this.camera.position.x, 1.5 + THREE.MathUtils.clamp(this.player.y * 0.12, 0, 0.8), 0)
+    const highRise = Math.max(0, this.player.y - 3) * 0.75
+    this.camera.position.y = 4.8 + THREE.MathUtils.clamp(this.player.y * 0.16, 0, 1) + highRise + shake
+    this.camera.lookAt(this.camera.position.x, 1.5 + THREE.MathUtils.clamp(this.player.y * 0.12, 0, 0.8) + highRise, 0)
     if (this.sun) {
       this.sun.position.x = this.camera.position.x - 5
       this.sun.target.position.x = this.camera.position.x
@@ -790,11 +891,37 @@ export class Game {
     return this.mode === 'playing'
   }
 
+  nextMoonBudX(): number | null {
+    if (this.level.id !== 2) return null
+    return this.budStates.find((state) => !state.bloomed)?.x ?? null
+  }
+
+  canMoonReturn(): boolean {
+    if (this.level.id !== 2 || !this.isPlaying() || !this.player.onFloor || this.respawnPoint.x <= 0) return false
+    if (Math.abs(this.player.x - this.respawnPoint.x) > 1.8) return false
+    const next = this.nextMoonBudX()
+    return next !== null && next < this.player.x - 2
+  }
+
+  tryMoonReturn(): void {
+    if (!this.canMoonReturn()) return
+    const next = this.nextMoonBudX()
+    if (next === null) return
+    this.player.respawn(new THREE.Vector3(next - 1.1, next > 160 ? 1.79 : 0.15, 0))
+    this.camera.position.x = this.player.x + this.getCameraLookAhead()
+    this.hud.showMessage('月光把你带回了未开放的花旁', 2.4)
+  }
+
   startGame(): void {
     this.sessionStarted = true
     this.mode = 'playing'
     this.hud.hideOverlays()
-    this.hud.showMessage(this.level.startMessage, 3.5)
+    if (this.level.id === 2 && this.doubleJumpUnlocked && !this.doubleJumpTutorialShown) {
+      this.doubleJumpTutorialShown = true
+      this.hud.showMessage('月影二跃：在空中再按一次跳跃', 4.2)
+    } else {
+      this.hud.showMessage(this.level.startMessage, 3.5)
+    }
   }
 
   startNewGame(): void {
@@ -862,6 +989,10 @@ export class Game {
 
   private loadLevel(id: LevelId): void {
     this.level = LEVELS[id - 1]
+    if (id > 1) {
+      this.doubleJumpUnlocked = true
+      this.savePreferences()
+    }
     this.clovers = 0
     this.grownNurseries = 0
     this.openedBuds = 0
@@ -880,7 +1011,7 @@ export class Game {
   resultAction(): void {
     if (this.level.id === 1) this.goToValley()
     else if (this.level.id === 2) this.goToFrost()
-    else if (this.level.id === 3) this.goToRain()
+    else if (this.level.id === 4) this.goToRain()
     else this.restartLevel()
   }
 
@@ -888,8 +1019,9 @@ export class Game {
     if (this.mode === 'result') return
     this.mode = 'result'
     if (this.level.id === 1 && !this.valleyUnlocked) this.valleyUnlocked = true
+    if (this.level.id === 1) this.doubleJumpUnlocked = true
     if (this.level.id === 2 && !this.frostUnlocked) this.frostUnlocked = true
-    if (this.level.id === 3 && !this.rainUnlocked) this.rainUnlocked = true
+    if (this.level.id === 4 && !this.rainUnlocked) this.rainUnlocked = true
     this.savePreferences()
     this.bellSwing = 0.85
     if (this.bell) hitEffect(this.scene, [this.bell.position.x, this.bell.position.y + 1.65, 0.4], '#f5d875')
@@ -899,7 +1031,7 @@ export class Game {
       this.celebration.push({ mesh, vx: Math.sin(index * 2.3) * 1.8, vy: 1.5 + (index % 4) * 0.45, life: 2 + (index % 3) * 0.3 })
     }
     this.sound.playSfx('goal', -5)
-    window.setTimeout(() => this.hud.showResult(), 900)
+    window.setTimeout(() => this.level.id === 1 ? this.hud.showGemReward() : this.hud.showResult(), 900)
   }
 
   interact(): void {
@@ -931,7 +1063,7 @@ export class Game {
       this.player.fullness = Math.min(3, this.player.fullness + 1)
       this.hud.updateStats()
       this.sound.playSfx('eat', -8)
-      this.hud.showMessage(this.player.fullness === 3 ? '吃饱啦，找苗圃按 S 施肥吧' : '嫩草真好吃！生命与饱饱值恢复')
+      if (this.player.fullness === 3) this.hud.showMessage('吃饱啦，找苗圃按 S 施肥吧')
       return
     }
     const nursery = this.nurseryStates.find((state, index) => !state.fertilized && Math.abs(this.level.nurseries[index].x - this.player.x) < 2.7)
@@ -939,6 +1071,18 @@ export class Game {
   }
 
   finishInteraction(): void { this.interact() }
+
+  spawnHayDrops(x: number): void {
+    for (const side of [-1, 1]) {
+      const mesh = new THREE.Group()
+      mesh.position.set(x, 0.55, 0.20)
+      this.scene.add(mesh)
+      sphere(mesh, 0.12, [-0.07, 0, 0], '#d7c693', [1.2, 0.65, 0.8])
+      sphere(mesh, 0.12, [0.07, 0.04, 0], '#e5d5a5', [1.2, 0.65, 0.8])
+      glow(mesh, [0, 0.08, -0.12], '#ead9a5', 0.65, 0.28)
+      this.hayDrops.push({ x, y: 0.55, vx: side * 0.7, vy: 2.2, mesh, collected: false })
+    }
+  }
 
   spawnPoop(): void {
     const x = this.player.x - this.player.facing * 0.48
@@ -963,13 +1107,19 @@ export class Game {
       this.grownNurseries++
       this.hud.updateObjectives()
       this.sound.playSfx('grow', -6)
-      this.hud.showMessage(`黑珍珠变成养分，新的草路长出来了！ · ${this.grownNurseries} / 6`)
+      this.hud.showMessage(`黑珍珠变成养分，新的草路长出来了！ · ${this.grownNurseries} / ${this.level.nurseries.length}`)
       break
     }
     if (!fertilized) {
       const near = this.nurseryStates.some((state, index) => !state.fertilized && Math.abs(this.level.nurseries[index].x - x) < 3.3)
       if (near) this.hud.showMessage('黑珍珠离苗圃还差一点，再靠近些')
     }
+  }
+
+  playDoubleJumpEffect(): void {
+    doubleJumpEffect(this.scene, [this.player.x, this.player.y + 0.18, 0.40], this.player.facing)
+    this.sound.playSfx('jump', -8, 1.18)
+    this.hud.updateStats()
   }
 
   performAttack(kind: 'kick' | 'drop_kick'): void {
@@ -998,13 +1148,15 @@ export class Game {
         hay.body.active = false
         hay.body.mesh.visible = false
         removeVisual(this.scene, hay.mesh)
+        this.spawnHayDrops(hay.x)
+        this.hud.showMessage('干草散开了，拾取两份补给')
         this.sound.playSfx('grow', -12, 1.45)
       }
     }
     this.hayStates = this.hayStates.filter((hay) => hay.mesh.parent)
     if (this.bell && Math.abs(this.bell.position.x - this.player.x) <= range && Math.abs(this.player.y - this.level.goalY) < 1.8) {
       const boss = this.enemies.find((enemy) => enemy.boss && !enemy.defeated)
-      if (boss) this.hud.showMessage(this.level.id === 3 ? '先用六次后踢击碎守望者冰甲' : '先用三次后踢安抚雨瞳苔灵')
+      if (boss) this.hud.showMessage(this.level.id === 4 ? '先用六次后踢击碎守望者冰甲' : '先用三次后踢安抚雨瞳苔灵')
       else {
         connected = true
         this.finishLevel()
@@ -1047,7 +1199,7 @@ export class Game {
   }
 
   openBossArena(): void {
-    const middle = this.groundParts[this.level.id === 4 ? 8 : 7]
+    const middle = this.groundParts[this.level.id === 3 ? 8 : 7]
     if (!middle.active) return
     middle.active = false
     middle.mesh.position.y = -2.1
@@ -1055,7 +1207,7 @@ export class Game {
       this.bossSafetyFloor.active = true
       this.bossSafetyFloor.mesh.visible = true
     }
-    this.hud.showMessage('祭坛下沉！浅水面会接住你，跳去右侧！', 2.4)
+    this.hud.showMessage(this.level.id === 4 ? '祭坛裂解！浅冰台会接住你，跳去右侧！' : '祭坛下沉！浅水面会接住你，跳去右侧！', 2.4)
   }
 
   spawnWave(x: number, y: number, direction: number, elevated: boolean): void {
@@ -1067,7 +1219,7 @@ export class Game {
   }
 
   isStorm(): boolean {
-    return this.level.id === 4 && this.rainTime % 10 >= 6
+    return this.level.id === 3 && this.rainTime % 10 >= 6
   }
 
   isRainSheltered(x: number): boolean {
@@ -1075,8 +1227,8 @@ export class Game {
   }
 
   getMovementProfile(player: Player): { acceleration: number, friction: number } {
-    if (this.level.id === 3 && ((player.x > 34 && player.x < 56) || (player.x > 124 && player.x < 146))) return { acceleration: 11.4, friction: 30 }
-    if (this.level.id !== 4) return { acceleration: 30, friction: 30 }
+    if (this.level.id === 4 && ((player.x > 34 && player.x < 56) || (player.x > 124 && player.x < 146))) return { acceleration: 11.4, friction: 30 }
+    if (this.level.id !== 3) return { acceleration: 30, friction: 30 }
     const onGrownPath = this.nurseryStates.some((state) => state.fertilized && state.platform === player.floor)
     if (player.floor?.stable || onGrownPath || this.isRainSheltered(player.x) || (player.x > 198 && player.x < 204) || player.x > 238) return { acceleration: 30, friction: 24 }
     const mud = (player.x > 34 && player.x < 58) || (player.x > 124 && player.x < 154)
@@ -1085,7 +1237,7 @@ export class Game {
   }
 
   getWindSpeed(x: number): number {
-    if (this.level.id !== 3 || this.time % 7 < 5 || this.isRainSheltered(x)) return 0
+    if (this.level.id !== 4 || this.time % 7 < 5 || this.isRainSheltered(x)) return 0
     if (x > 34 && x < 56) return this.player.onFloor ? 1.8 : 3.0
     if (x > 124 && x < 146) return this.player.onFloor ? -1.8 : -3.0
     const boss = this.enemies.find((enemy) => enemy.boss && !enemy.defeated)
@@ -1132,6 +1284,7 @@ export class Game {
       if (document.fullscreenElement) void document.exitFullscreen()
       else void document.documentElement.requestFullscreen()
     }
+    if (event.code === 'KeyR') this.tryMoonReturn()
     if (event.code === 'KeyJ') this.pending.interact = true
     if (event.code === 'KeyK') this.pending.kick = true
     if (event.code === 'KeyS' || event.code === 'ArrowDown') this.pending.poop = true
@@ -1145,8 +1298,12 @@ export class Game {
   private onBlur = (): void => { this.keys.clear(); this.touchKeys.clear(); this.touchMove = 0 }
   private onResize = (): void => {
     const aspect = window.innerWidth / window.innerHeight
-    this.camera.left = -7.55 * aspect / (16 / 9)
-    this.camera.right = 7.55 * aspect / (16 / 9)
+    const portrait = window.innerHeight > window.innerWidth
+    const halfHeight = portrait ? 6.2 : 4.25
+    this.camera.top = halfHeight
+    this.camera.bottom = -halfHeight
+    this.camera.left = -7.55 * aspect / (16 / 9) * (halfHeight / 4.25)
+    this.camera.right = 7.55 * aspect / (16 / 9) * (halfHeight / 4.25)
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(window.innerWidth, window.innerHeight, false)
     this.labelRenderer.setSize(window.innerWidth, window.innerHeight)
@@ -1157,9 +1314,10 @@ export class Game {
       const raw = localStorage.getItem('rabbit-fight-settings-v1')
       if (!raw) return
       const data = JSON.parse(raw) as Partial<SaveData>
-      this.valleyUnlocked = data.valleyUnlocked ?? false
+      this.valleyUnlocked = true
       this.frostUnlocked = data.frostUnlocked ?? false
       this.rainUnlocked = data.rainUnlocked ?? false
+      this.doubleJumpUnlocked = data.doubleJumpUnlocked ?? false
       this.soundEnabled = data.sound ?? true
       this.cameraFeedback = data.cameraFeedback ?? true
       if (this.frostUnlocked) this.rainUnlocked = true
@@ -1172,7 +1330,7 @@ export class Game {
 
   savePreferences(): void {
     try {
-      const data: SaveData = { version: 1, valleyUnlocked: this.valleyUnlocked, frostUnlocked: this.frostUnlocked, rainUnlocked: this.rainUnlocked, sound: this.soundEnabled, cameraFeedback: this.cameraFeedback }
+      const data: SaveData = { version: 2, valleyUnlocked: this.valleyUnlocked, frostUnlocked: this.frostUnlocked, rainUnlocked: this.rainUnlocked, doubleJumpUnlocked: this.doubleJumpUnlocked, sound: this.soundEnabled, cameraFeedback: this.cameraFeedback }
       localStorage.setItem('rabbit-fight-settings-v1', JSON.stringify(data))
       this.sound.setEnabled(this.soundEnabled)
     } catch {

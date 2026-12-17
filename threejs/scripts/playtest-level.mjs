@@ -10,8 +10,10 @@ page.on('console', (message) => { if (message.type() === 'error') errors.push(me
 await page.goto(`http://127.0.0.1:4173/?level=${level}`)
 await page.waitForFunction(() => window.__GAME_READY__)
 await page.keyboard.press('Enter')
-const result = await page.evaluate(async () => {
+const timeout = Number(process.env.PLAYTEST_TIMEOUT ?? 90000)
+const result = await page.evaluate(async (timeout) => {
   const game = window.__rabbitGame
+  if (game.level.id > 1) game.doubleJumpUnlocked = true
   const press = (code) => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }))
     window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }))
@@ -19,10 +21,12 @@ const result = await page.evaluate(async () => {
   let lastKick = 0
   let lastAction = 0
   let lastJump = 0
+  let combatFacing = 1
+  let combatUntil = 0
   let jumps = 0
   const start = performance.now()
   const trail = []
-  while (performance.now() - start < 90000 && game.mode === 'playing') {
+  while (performance.now() - start < timeout && game.mode === 'playing') {
     const now = performance.now()
     const x = game.player.x
     const grass = game.player.onFloor && game.grassStates.find((state) => !state.eaten && Math.abs(state.x - x) < 1.1 && Math.abs(state.y - game.player.y) < 1.4)
@@ -35,16 +39,30 @@ const result = await page.evaluate(async () => {
     const jumpDanger = lightningDanger || dashDanger || waveDanger || phaseExpiring
     const phaseWait = game.player.onFloor && game.phasePlatforms.some((platform) => !platform.active && platform.left > x && platform.left < x + 3.5 && Math.abs(platform.top - game.player.y) < 1.0)
     const phaseBrake = !game.player.onFloor && game.phasePlatforms.some((platform) => platform.active && Math.abs(platform.baseX - x) < 0.45 && game.player.y >= platform.top)
-    const waiting = !jumpDanger && !phaseWait && (phaseBrake || Boolean(grass || bud || nursery))
     const livingBoss = game.enemies.find((enemy) => enemy.boss && !enemy.defeated)
+    const nextMoonBud = game.level.id === 2 && game.budStates.find((state) => !state.bloomed)
+    const mustReturn = false
+    const waiting = !mustReturn && !jumpDanger && !phaseWait && (phaseBrake || Boolean(grass || bud || nursery))
     const huntingBoss = livingBoss && x > (game.level.id === 3 ? 198 : 205)
     const bossDirection = huntingBoss && Math.abs(livingBoss.x - x) > 1.55 ? Math.sign(livingBoss.x - x) : 0
-    game.setTouchAction('right', !waiting && (huntingBoss ? bossDirection > 0 : true))
-    game.setTouchAction('left', !waiting && huntingBoss && bossDirection < 0)
-    if ((grass || bud) && now - lastAction > 800) {
+    const combatEnemy = game.enemies.find((enemy) => !enemy.defeated && Math.abs(enemy.x - x) < 2.55)
+    const moveDirection = combatEnemy ? (Math.sign(combatEnemy.x - x) || 1) : (mustReturn ? -1 : (huntingBoss ? bossDirection : 1))
+    if (combatEnemy) {
+      if (now > combatUntil) {
+        combatFacing = Math.sign(combatEnemy.x - x) || 1
+        combatUntil = now + 450
+      }
+      game.player.facing = combatFacing
+      game.setTouchAction('right', false)
+      game.setTouchAction('left', false)
+    } else {
+      game.setTouchAction('right', moveDirection > 0 && !waiting)
+      game.setTouchAction('left', moveDirection < 0 && !waiting)
+    }
+    if (!mustReturn && (grass || bud) && now - lastAction > 800) {
       press('KeyJ')
       lastAction = now
-    } else if (nursery && game.player.fullness > 0 && now - lastAction > 700) {
+    } else if (!mustReturn && nursery && game.player.fullness > 0 && now - lastAction > 700) {
       press('KeyS')
       lastAction = now
     }
@@ -54,6 +72,12 @@ const result = await page.evaluate(async () => {
     }
     const obstacle = game.platforms.some((platform) => platform.active && platform.left > x && platform.left < x + 0.65 && platform.top > game.player.y + 0.2 && platform.bottom < game.player.y + 1.4)
     const gap = game.player.onFloor && !game.platforms.some((platform) => platform.active && x + 0.65 > platform.left && x + 0.65 < platform.right && Math.abs(platform.top - game.player.y) < 0.25)
+    const nextJumpTarget = game.platforms.filter((platform) => platform.active && platform.left > x - 0.2).sort((a, b) => a.left - b.left)[0]
+    const doubleJumpNeeded = nextJumpTarget && Math.abs(nextJumpTarget.left - x) < 4.5 && game.player.y < nextJumpTarget.top + 0.1 && (!game.player.floor || nextJumpTarget.top - game.player.floor.top > 1.7)
+    if (game.level.id > 1 && doubleJumpNeeded && !game.player.onFloor && game.player.vy < 0.5 && game.player.airJumpsUsed < 1) {
+      press('Space')
+      jumps++
+    }
     if (game.player.onFloor && (jumpDanger || (!waiting && (obstacle || gap))) && now - lastJump > 120) {
       press('Space')
       lastJump = now
@@ -85,13 +109,14 @@ const result = await page.evaluate(async () => {
     buds: game.openedBuds,
     checkpoint: game.respawnPoint.x,
     boss: game.enemies.filter((enemy) => enemy.boss).map((enemy) => ({ hits: enemy.hits, defeated: enemy.defeated })),
-    strikes: game.strikes.length,
+    actors: game.enemies.map((enemy) => ({ kind: enemy.kind, x: enemy.x, state: enemy.state, defeated: enemy.defeated })),
+    playerAction: game.player.action,
     jumps,
     elapsed: (performance.now() - start) / 1000,
     message: game.hud.message.textContent,
     trail: game.mode === 'result' ? trail.filter((entry) => entry.second % 10 === 0) : trail,
   }
-})
+}, timeout)
 await mkdir('artifacts', { recursive: true })
 await page.screenshot({ path: `artifacts/threejs-level${level}-playtest.png` })
 console.log(JSON.stringify({ result, errors }, null, 2))

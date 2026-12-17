@@ -91,6 +91,7 @@ export interface SaveData {
   valleyUnlocked: boolean
   frostUnlocked: boolean
   rainUnlocked: boolean
+  doubleJumpUnlocked: boolean
   sound: boolean
   cameraFeedback: boolean
 }

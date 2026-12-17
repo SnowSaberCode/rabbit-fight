@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Game } from './game'
 import type { EnemyKind } from './types'
-import { box, cylinder, glow, hitEffect, label, sphere } from './visuals'
+import { cylinder, glow, hitEffect, label, shellBurst, sphere } from './visuals'
 
 export class Enemy {
   x: number
@@ -22,6 +22,7 @@ export class Enemy {
   hitPulse = 0
   hitDirection = 1
   cracks: THREE.Group | null = null
+  shellCover: THREE.Mesh | null = null
   visual: THREE.Group
   body: THREE.Mesh
   nameLabel: ReturnType<typeof label>
@@ -33,16 +34,26 @@ export class Enemy {
     this.visual = new THREE.Group()
     this.visual.position.set(x, this.y, 0)
     game.scene.add(this.visual)
-    const color = boss ? (game.level.id === 3 ? '#a6c8d2' : '#91b5a5') : kind === 'grass' ? '#b4a364' : kind === 'dust' ? '#929b9b' : '#776454'
+    const color = boss ? (game.level.id === 4 ? '#a6c8d2' : '#91b5a5') : kind === 'grass' ? '#b4a364' : kind === 'dust' ? '#929b9b' : '#776454'
     this.body = sphere(this.visual, 0.48, [0, 0.50, 0], color, [1.05, 1, 0.88])
     this.body.material = (this.body.material as THREE.MeshStandardMaterial).clone()
     if (kind === 'shell' && !boss) {
       this.cracks = new THREE.Group()
       this.cracks.visible = false
       this.visual.add(this.cracks)
-      for (let index = 0; index < 3; index++) {
-        const crack = box(this.cracks, [0.035, 0.24 - index * 0.035, 0.025], [0.16 + index * 0.09, 0.70 - index * 0.10, 0.51], '#ead9b0')
-        crack.rotation.z = -0.45 + index * 0.55
+      for (const side of [-1, 1]) {
+        const points = [
+          [-0.06, 0.94], [0.02, 0.84], [-0.05, 0.75], [0.06, 0.66],
+          [0.01, 0.57], [0.10, 0.47], [0.06, 0.37], [0.14, 0.28],
+        ].map(([x, y]) => new THREE.Vector3(x, y, side * 0.62))
+        const crack = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#3c332d', transparent: true, opacity: 0.95 }))
+        this.cracks.add(crack)
+        const branchPoints = [
+          new THREE.Vector3(-0.05, 0.75, side * 0.62),
+          new THREE.Vector3(0.13, 0.78, side * 0.62),
+          new THREE.Vector3(0.22, 0.72, side * 0.62),
+        ]
+        this.cracks.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(branchPoints), crack.material))
       }
     }
     if (boss) this.visual.scale.setScalar(1.24)
@@ -53,8 +64,9 @@ export class Enemy {
       sphere(this.visual, 0.14, [side * 0.25, 0.13, 0.12], color, [1.1, 0.55, 0.85])
     }
     if (kind === 'shell' || boss) {
-      sphere(this.visual, 0.58, [-0.13, 0.60, -0.05], color, [1.05, 1, 1])
-      const count = boss ? (game.level.id === 3 ? 6 : 3) : 4
+      const cover = sphere(this.visual, 0.58, [-0.13, 0.60, -0.05], color, [1.05, 1, 1])
+      if (!boss) this.shellCover = cover
+      const count = boss ? (game.level.id === 4 ? 6 : 3) : 4
       for (let i = 0; i < count; i++) {
         const shard = cylinder(this.visual, 0.02, 0.10, 0.40, [-0.4 + i * 0.20, 1.02 + (i % 2) * 0.08, 0.10], '#d3e9e8')
         shard.rotation.z = -0.3 + i * 0.16
@@ -83,7 +95,7 @@ export class Enemy {
         blade.rotation.z = Math.cos(angle) * 0.55
       }
     }
-    const title = boss ? (game.level.id === 3 ? '霜星守望者 · 冰甲 0 / 6' : '雨瞳苔灵 · 雨甲 0 / 3') : kind === 'grass' ? '草团 · 冲撞' : kind === 'dust' ? '尘团 · 吐尘球' : kind === 'shell' ? '硬壳 · 后踢两次' : kind === 'mushroom' ? '雨菇团 · 收伞后踢' : '雷萤 · 预警冲刺'
+    const title = boss ? (game.level.id === 4 ? '霜星守望者 · 冰甲 0 / 6' : '雨瞳苔灵 · 雨甲 0 / 3') : kind === 'grass' ? '草团 · 冲撞' : kind === 'dust' ? '尘团 · 吐尘球' : kind === 'shell' ? '硬壳 · 后踢两次' : kind === 'mushroom' ? '雨菇团 · 收伞后踢' : '雷萤 · 预警冲刺'
     this.nameLabel = label(this.visual, title, [0, boss ? 2.25 : 1.65, 0], '#f0e4c4', boss ? 18 : 14)
     this.warning = label(this.visual, '!', [0, 1.30, 0], '#ead79c', 26)
     this.warning.visible = false
@@ -205,7 +217,7 @@ export class Enemy {
   }
 
   private updateBossAttacks(dt: number, difference: number): void {
-    const threshold = this.game.level.id === 3 ? 2 : 1
+    const threshold = this.game.level.id === 4 ? 2 : 1
     if (this.attackCharge > 0) {
       this.attackCharge -= dt
       if (this.attackCharge <= 0) {
@@ -219,7 +231,7 @@ export class Enemy {
     }
     if (this.hits >= threshold && this.attackCooldown <= 0.2 && this.game.strikeCooldown <= 0) {
       this.game.spawnStrike(this.game.player.x)
-      this.game.strikeCooldown = this.game.level.id === 3 ? 3.0 : 2.4
+      this.game.strikeCooldown = this.game.level.id === 4 ? 3.0 : 2.4
     }
     this.updatePatrol(dt, difference)
   }
@@ -242,6 +254,12 @@ export class Enemy {
       this.hits = 1
       this.invulnerability = 0.75
       if (this.cracks) this.cracks.visible = true
+      if (this.shellCover) {
+        this.shellCover.rotation.z = 0.18
+        this.shellCover.position.x = -0.22
+        this.shellCover.scale.y = 0.90
+      }
+      shellBurst(this.game.scene, [this.x, 0.85, 0.45])
       this.nameLabel.element.textContent = '硬壳 · 壳已裂，再踢一次'
       this.state = 'recover'
       this.timer = 0.85
@@ -261,13 +279,13 @@ export class Enemy {
     hitEffect(this.game.scene, [this.x, 0.8, 0.5])
     const shard = this.spikes.pop()
     if (shard) shard.visible = false
-    const required = this.game.level.id === 3 ? 6 : 3
-    this.nameLabel.element.textContent = `${this.game.level.id === 3 ? '霜星守望者' : '雨瞳苔灵'} · ${this.hits} / ${required}`
-    if (this.hits === (this.game.level.id === 3 ? 2 : 1)) {
+    const required = this.game.level.id === 4 ? 6 : 3
+    this.nameLabel.element.textContent = `${this.game.level.id === 4 ? '霜星守望者' : '雨瞳苔灵'} · ${this.hits} / ${required}`
+    if (this.hits === (this.game.level.id === 4 ? 2 : 1)) {
       this.game.hud.showMessage('第二阶段：留意落雷！')
-    } else if (this.hits === (this.game.level.id === 3 ? 4 : 2)) {
+    } else if (this.hits === (this.game.level.id === 4 ? 4 : 2)) {
       this.game.openBossArena()
-      this.x = this.game.level.id === 3 ? 216 : 234
+      this.x = this.game.level.id === 4 ? 216 : 234
       this.left = this.x - 2
       this.right = this.x + 3
     } else if (this.hits >= required) {

@@ -282,6 +282,65 @@ export function hitEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, color 
   animate()
 }
 
+export function shellBurst(parent: THREE.Object3D, at: THREE.Vector3Tuple): void {
+  const root = new THREE.Group()
+  root.position.set(...at)
+  parent.add(root)
+  const shards: Array<{ mesh: THREE.Mesh, vx: number, vy: number, spin: number }> = []
+  for (let index = 0; index < 4; index++) {
+    const shard = new THREE.Mesh(new THREE.TetrahedronGeometry(0.11 + index * 0.015, 0), new THREE.MeshStandardMaterial({ color: '#c8b58d', roughness: 0.82, transparent: true }))
+    shard.position.set((index - 1.5) * 0.09, 0, 0)
+    root.add(shard)
+    shards.push({ mesh: shard, vx: (index - 1.5) * 0.75, vy: 2.0 + (index % 2) * 0.55, spin: 2.5 + index })
+  }
+  let previous = performance.now()
+  const start = previous
+  const animate = () => {
+    const now = performance.now()
+    const dt = Math.min(0.04, (now - previous) / 1000)
+    const age = (now - start) / 1000
+    previous = now
+    for (const shard of shards) {
+      shard.vy -= 7 * dt
+      shard.mesh.position.x += shard.vx * dt
+      shard.mesh.position.y += shard.vy * dt
+      shard.mesh.rotation.z += shard.spin * dt
+      ;(shard.mesh.material as THREE.MeshStandardMaterial).opacity = Math.max(0, 1 - age / 0.65)
+    }
+    if (age < 0.65) requestAnimationFrame(animate)
+    else parent.remove(root)
+  }
+  animate()
+}
+
+export function doubleJumpEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, direction: number): void {
+  const root = new THREE.Group()
+  root.position.set(...at)
+  parent.add(root)
+  const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.055, 8, 32, Math.PI * 1.45), new THREE.MeshBasicMaterial({ color: '#d5bff0', transparent: true, depthWrite: false }))
+  crescent.rotation.z = direction > 0 ? -0.65 : 0.65
+  root.add(crescent)
+  const particles: THREE.Mesh[] = []
+  for (let index = 0; index < 6; index++) {
+    const angle = index * Math.PI * 2 / 6
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), new THREE.MeshBasicMaterial({ color: '#efe0ff', transparent: true }))
+    star.position.set(Math.cos(angle) * 0.48, Math.sin(angle) * 0.20, 0.05)
+    root.add(star)
+    particles.push(star)
+  }
+  const start = performance.now()
+  const animate = () => {
+    const t = (performance.now() - start) / 1000
+    root.scale.setScalar(0.65 + t * 1.5)
+    root.position.y += 0.008
+    ;(crescent.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.95 - t * 2.2)
+    particles.forEach((particle) => { (particle.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t * 2.4) })
+    if (t < 0.45) requestAnimationFrame(animate)
+    else parent.remove(root)
+  }
+  animate()
+}
+
 export function kickEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, direction: number): void {
   const root = new THREE.Group()
   root.position.set(...at)

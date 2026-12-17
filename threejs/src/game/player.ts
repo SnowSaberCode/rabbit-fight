@@ -27,6 +27,8 @@ export class Player {
   dropKicking = false
   jumpBuffer = 0
   coyoteTimer = 0
+  airJumpsUsed = 0
+  lockedJumpHintCooldown = 0
   bufferedAction: 'kick' | 'interact' | '' = ''
   bufferedActionTimer = 0
   model: THREE.Group | null = null
@@ -67,6 +69,7 @@ export class Player {
 
   update(dt: number, input: PlayerInput): void {
     this.invulnerability = Math.max(0, this.invulnerability - dt)
+    this.lockedJumpHintCooldown = Math.max(0, this.lockedJumpHintCooldown - dt)
     if (this.model) this.model.visible = this.invulnerability <= 0 || Math.floor(this.invulnerability * 14) % 2 === 0
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
     this.bufferedActionTimer = Math.max(0, this.bufferedActionTimer - dt)
@@ -126,13 +129,28 @@ export class Player {
       }
     }
     locked = this.actionTimer > 0 && ['hind_kick', 'chew', 'poop', 'hurt'].includes(this.action)
-    if (this.jumpBuffer > 0 && this.coyoteTimer > 0 && !locked) {
+    const jumpLocked = this.actionTimer > 0 && ['chew', 'poop', 'hurt'].includes(this.action)
+    if (this.jumpBuffer > 0 && this.coyoteTimer <= 0 && this.game.level.id > 1 && !this.game.doubleJumpUnlocked && this.lockedJumpHintCooldown <= 0) {
+      this.game.hud.showMessage('先完成第一关，获得月露宝石')
+      this.lockedJumpHintCooldown = 2.0
       this.jumpBuffer = 0
-      this.coyoteTimer = 0
-      this.vy = JUMP_SPEED
-      this.onFloor = false
-      this.floor = null
-      this.game.sound.playSfx('jump', -12)
+    }
+    if (this.jumpBuffer > 0 && !jumpLocked) {
+      if (this.coyoteTimer > 0) {
+        this.jumpBuffer = 0
+        this.coyoteTimer = 0
+        this.vy = JUMP_SPEED
+        this.onFloor = false
+        this.floor = null
+        this.game.sound.playSfx('jump', -12)
+      } else if (this.game.doubleJumpUnlocked && this.game.level.id > 1 && this.airJumpsUsed < 1) {
+        this.jumpBuffer = 0
+        this.airJumpsUsed++
+        this.vy = 10.0
+        this.onFloor = false
+        this.floor = null
+        this.game.playDoubleJumpEffect()
+      }
     }
     const profile = this.game.getMovementProfile(this)
     if (direction === 0) this.vx = this.moveToward(this.vx, 0, profile.friction * dt)
@@ -190,6 +208,10 @@ export class Player {
       this.vy = 0
       this.onFloor = true
       this.floor = landing
+      if (this.airJumpsUsed > 0) {
+        this.airJumpsUsed = 0
+        this.game.hud.updateStats()
+      }
     } else {
       this.y = nextY
       this.onFloor = false
@@ -275,6 +297,8 @@ export class Player {
     this.dropKicking = false
     this.jumpBuffer = 0
     this.coyoteTimer = 0
+    this.airJumpsUsed = 0
+    this.lockedJumpHintCooldown = 0
     this.bufferedAction = ''
     this.bufferedActionTimer = 0
     this.invulnerability = 1.0
