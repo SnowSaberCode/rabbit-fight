@@ -65,7 +65,6 @@ export interface LevelSpec {
   buds: number[]
   enemies: EnemySpec[]
   checkpoints: number[]
-  hay: number[]
   dandelions: number[]
   highGrass?: Array<{ x: number, y: number }>
 }
@@ -92,6 +91,7 @@ export interface SaveData {
   frostUnlocked: boolean
   rainUnlocked: boolean
   doubleJumpUnlocked: boolean
+  biteUnlocked: boolean
   sound: boolean
   cameraFeedback: boolean
 }

@@ -42,10 +42,10 @@ const result = await page.evaluate(async (timeout) => {
     const livingBoss = game.enemies.find((enemy) => enemy.boss && !enemy.defeated)
     const nextMoonBud = game.level.id === 2 && game.budStates.find((state) => !state.bloomed)
     const mustReturn = false
-    const waiting = !mustReturn && !jumpDanger && !phaseWait && (phaseBrake || Boolean(grass || bud || nursery))
+    const waiting = !mustReturn && !jumpDanger && !phaseWait && (phaseBrake || Boolean(grass || bud || (nursery && game.player.fullness > 0)))
     const huntingBoss = livingBoss && x > (game.level.id === 3 ? 198 : 205)
     const bossDirection = huntingBoss && Math.abs(livingBoss.x - x) > 1.55 ? Math.sign(livingBoss.x - x) : 0
-    const combatEnemy = game.enemies.find((enemy) => !enemy.defeated && Math.abs(enemy.x - x) < 2.55)
+    const combatEnemy = game.enemies.find((enemy) => !enemy.defeated && Math.abs(enemy.x - x) < 2.55 && Math.abs(enemy.y - game.player.y) < 1.65)
     const moveDirection = combatEnemy ? (Math.sign(combatEnemy.x - x) || 1) : (mustReturn ? -1 : (huntingBoss ? bossDirection : 1))
     if (combatEnemy) {
       if (now > combatUntil) {

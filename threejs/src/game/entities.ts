@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Game } from './game'
 import type { EnemyKind } from './types'
-import { cylinder, glow, hitEffect, label, shellBurst, sphere } from './visuals'
+import { cylinder, defeatEffect, glow, hitEffect, label, shellBurst, sphere } from './visuals'
 
 export class Enemy {
   x: number
@@ -22,7 +22,11 @@ export class Enemy {
   hitPulse = 0
   hitDirection = 1
   cracks: THREE.Group | null = null
-  shellCover: THREE.Mesh | null = null
+  shellCover: THREE.Group | null = null
+  shellPlates: THREE.Mesh[] = []
+  grassLeaves: Array<{ mesh: THREE.Object3D, base: number }> = []
+  mouth: THREE.Mesh | null = null
+  baseScale = 1
   visual: THREE.Group
   body: THREE.Mesh
   nameLabel: ReturnType<typeof label>
@@ -57,6 +61,7 @@ export class Enemy {
       }
     }
     if (boss) this.visual.scale.setScalar(1.24)
+    this.baseScale = boss ? 1.24 : 1
     for (const side of [-1, 1]) {
       sphere(this.visual, 0.065, [0.34, 0.59, side * 0.28], '#262521', [1, 1, 0.55])
       sphere(this.visual, 0.018, [0.365, 0.625, side * 0.315], '#ffffff', [1, 1, 0.45])
@@ -64,8 +69,19 @@ export class Enemy {
       sphere(this.visual, 0.14, [side * 0.25, 0.13, 0.12], color, [1.1, 0.55, 0.85])
     }
     if (kind === 'shell' || boss) {
-      const cover = sphere(this.visual, 0.58, [-0.13, 0.60, -0.05], color, [1.05, 1, 1])
-      if (!boss) this.shellCover = cover
+      if (boss) {
+        sphere(this.visual, 0.58, [-0.13, 0.60, -0.05], color, [1.05, 1, 1])
+      } else {
+        const cover = new THREE.Group()
+        cover.position.set(-0.13, 0.60, -0.05)
+        this.visual.add(cover)
+        this.shellCover = cover
+        for (let index = 0; index < 3; index++) {
+          const plate = sphere(cover, 0.40, [(index - 1) * 0.30, index === 1 ? 0.06 : 0, 0], color, [0.72, 0.68, 0.86])
+          plate.rotation.z = (index - 1) * 0.08
+          this.shellPlates.push(plate)
+        }
+      }
       const count = boss ? (game.level.id === 4 ? 6 : 3) : 4
       for (let i = 0; i < count; i++) {
         const shard = cylinder(this.visual, 0.02, 0.10, 0.40, [-0.4 + i * 0.20, 1.02 + (i % 2) * 0.08, 0.10], '#d3e9e8')
@@ -89,11 +105,19 @@ export class Enemy {
         wing.rotation.x = side * 0.45
       }
     } else if (kind === 'grass') {
-      for (let i = 0; i < 7; i++) {
-        const angle = i * Math.PI * 2 / 7
-        const blade = cylinder(this.visual, 0, 0.09, 0.65, [Math.cos(angle) * 0.28, 0.94, Math.sin(angle) * 0.20], '#c8b675')
-        blade.rotation.z = Math.cos(angle) * 0.55
+      for (let index = 0; index < 4; index++) {
+        const angle = index * Math.PI / 2 + 0.35
+        const blade = cylinder(this.visual, 0, 0.07, 0.44, [Math.cos(angle) * 0.24, 0.83 + (index % 2) * 0.08, Math.sin(angle) * 0.16], index % 2 ? '#a7b76a' : '#c8b675')
+        blade.rotation.z = Math.cos(angle) * 0.35
+        this.grassLeaves.push({ mesh: blade, base: blade.rotation.z })
       }
+      for (const side of [-1, 1]) {
+        const brow = sphere(this.visual, 0.035, [0.35, 0.70, side * 0.22], '#62563b', [1.1, 0.35, 0.45])
+        brow.rotation.z = side * 0.25
+      }
+    }
+    if (kind === 'dust') {
+      this.mouth = sphere(this.visual, 0.08, [0.40, 0.42, 0.05], '#454341', [0.55, 0.75, 0.55])
     }
     const title = boss ? (game.level.id === 4 ? '霜星守望者 · 冰甲 0 / 6' : '雨瞳苔灵 · 雨甲 0 / 3') : kind === 'grass' ? '草团 · 冲撞' : kind === 'dust' ? '尘团 · 吐尘球' : kind === 'shell' ? '硬壳 · 后踢两次' : kind === 'mushroom' ? '雨菇团 · 收伞后踢' : '雷萤 · 预警冲刺'
     this.nameLabel = label(this.visual, title, [0, boss ? 2.25 : 1.65, 0], '#f0e4c4', boss ? 18 : 14)
@@ -104,8 +128,23 @@ export class Enemy {
   update(dt: number): void {
     if (this.defeated) {
       this.deathTime += dt
-      this.visual.scale.multiplyScalar(Math.max(0.01, 1 - dt * 5))
-      if (this.deathTime > 0.5) this.visual.visible = false
+      const progress = Math.min(1, this.deathTime / 0.55)
+      const bodyMaterial = this.body.material as THREE.MeshStandardMaterial
+      bodyMaterial.transparent = true
+      bodyMaterial.opacity = 1 - progress
+      if (this.kind === 'grass') {
+        this.visual.scale.x = this.baseScale * (1 + Math.sin(progress * Math.PI) * 0.16) * (1 - progress * 0.35)
+        this.visual.scale.y = this.baseScale * Math.max(0.05, 1 - progress * 0.90)
+        this.visual.rotation.z = Math.sin(progress * Math.PI * 3) * 0.12
+      } else if (this.kind === 'dust') {
+        const scale = progress < 0.18 ? 1 + progress * 0.8 : Math.max(0.02, 1 - (progress - 0.18) / 0.82)
+        this.visual.scale.setScalar(this.baseScale * scale)
+        this.visual.position.y = this.y + progress * 0.24
+      } else {
+        this.visual.scale.setScalar(this.baseScale * Math.max(0.05, 1 - progress * 0.80))
+        if (this.kind === 'shell') this.visual.rotation.z = Math.sin(progress * Math.PI * 4) * 0.10
+      }
+      if (this.deathTime > 0.55) this.visual.visible = false
       return
     }
     if (!this.game.isPlaying()) return
@@ -136,13 +175,48 @@ export class Enemy {
     else if (this.kind === 'firefly') this.updateFirefly(dt, difference)
     else this.updatePatrol(dt, difference)
     if (this.kind === 'firefly') this.visual.position.y = this.y + 0.45 + Math.sin(this.game.time * 3) * 0.16
+    this.updatePresentation(dt)
     this.visual.rotation.y = THREE.MathUtils.lerp(this.visual.rotation.y, this.direction > 0 ? 0 : Math.PI, Math.min(1, dt * 8))
-    if (this.state !== 'windup' && Math.abs(this.x - this.game.player.x) < 0.85 && Math.abs(this.game.player.y - this.y) < 1.2) {
+    if (this.game.player.action !== 'bite_dash' && this.state !== 'windup' && Math.abs(this.x - this.game.player.x) < 0.85 && Math.abs(this.game.player.y - this.y) < 1.2) {
       this.game.player.takeDamage(this.x)
     }
   }
 
+  private updatePresentation(dt: number): void {
+    let scaleX = this.baseScale
+    let scaleY = this.baseScale
+    let roll = 0
+    if (this.kind === 'grass' && this.state === 'windup') {
+      scaleX = this.baseScale * 1.12
+      scaleY = this.baseScale * 0.88
+      this.warning.element.textContent = this.direction > 0 ? '→' : '←'
+    } else if (this.kind === 'grass' && this.state === 'charge') {
+      scaleX = this.baseScale * 1.14
+      scaleY = this.baseScale * 0.94
+    } else if (this.kind === 'grass' && this.state === 'recover') {
+      roll = Math.sin(this.game.time * 24) * 0.12
+    } else if (this.kind === 'dust' && this.state === 'inhale') {
+      scaleX = this.baseScale * 1.12
+      scaleY = this.baseScale * 1.14
+    }
+    this.visual.scale.x = THREE.MathUtils.lerp(this.visual.scale.x, scaleX, Math.min(1, dt * 14))
+    this.visual.scale.y = THREE.MathUtils.lerp(this.visual.scale.y, scaleY, Math.min(1, dt * 14))
+    this.visual.rotation.z = THREE.MathUtils.lerp(this.visual.rotation.z, roll, Math.min(1, dt * 12))
+    for (const leaf of this.grassLeaves) leaf.mesh.rotation.z = leaf.base + Math.sin(this.game.time * 3 + leaf.base) * 0.08
+    if (this.mouth) this.mouth.scale.setScalar(this.state === 'inhale' ? 1.5 : 1)
+  }
+
   private updatePatrol(dt: number, difference: number): void {
+    if (this.state === 'inhale') {
+      this.timer -= dt
+      if (this.timer <= 0) {
+        this.game.spawnWave(this.x + this.direction * 0.6, 0.55, this.direction, false)
+        this.attackCooldown = 2.7
+        this.state = 'recover'
+        this.timer = 0.65
+      }
+      return
+    }
     if (this.state === 'windup') {
       this.timer -= dt
       if (this.timer <= 0) {
@@ -167,10 +241,11 @@ export class Enemy {
       return
     }
     if (this.kind === 'dust' && this.attackCooldown <= 0 && Math.abs(difference) > 2.2 && Math.abs(difference) < 6.4) {
-      this.game.spawnWave(this.x + Math.sign(difference) * 0.6, 0.55, Math.sign(difference), false)
-      this.attackCooldown = 2.7
+      this.state = 'inhale'
+      this.timer = 0.35
+      this.direction = Math.sign(difference) || this.direction
     }
-    if (Math.abs(difference) < 2.8) {
+    else if (Math.abs(difference) < 2.8) {
       this.state = 'windup'
       this.timer = 0.48
       this.direction = Math.sign(difference) || this.direction
@@ -229,7 +304,7 @@ export class Enemy {
       this.attackCooldown = this.hits < threshold ? 3.0 : 2.35
       this.direction = Math.sign(difference) || -1
     }
-    if (this.hits >= threshold && this.attackCooldown <= 0.2 && this.game.strikeCooldown <= 0) {
+    if (this.game.level.id === 4 && this.hits >= threshold && this.attackCooldown <= 0.2 && this.game.strikeCooldown <= 0) {
       this.game.spawnStrike(this.game.player.x)
       this.game.strikeCooldown = this.game.level.id === 4 ? 3.0 : 2.4
     }
@@ -242,14 +317,32 @@ export class Enemy {
     this.x = THREE.MathUtils.clamp(this.x, this.left, this.right)
   }
 
-  receiveAttack(): void {
+  private beginDefeat(): void {
+    this.defeated = true
+    this.deathTime = 0
+    this.warning.visible = false
+    this.nameLabel.visible = false
+    this.spikes.forEach((spike) => { spike.visible = false })
+    defeatEffect(this.game.scene, [this.x, this.y + 0.48, 0.35], this.kind)
+    if (this.kind === 'shell') {
+      if (this.shellCover) this.shellCover.visible = false
+      if (this.cracks) this.cracks.visible = false
+      shellBurst(this.game.scene, [this.x, this.y + 0.72, 0.45])
+    }
+  }
+
+  receiveAttack(source: 'kick' | 'bite' = 'kick'): void {
     if (this.defeated || this.invulnerability > 0) return
     if (this.kind === 'mushroom' && this.spikeOpen) {
-      this.game.hud.showMessage('雨菇打开了，等收伞再后踢')
+      this.game.hud.showMessage(source === 'bite' ? '雨菇打开了，等收伞再冲咬' : '雨菇打开了，等收伞再后踢')
       return
     }
     this.hitPulse = 0.18
     this.hitDirection = this.x >= this.game.player.x ? 1 : -1
+    if (source === 'bite' && !this.boss) {
+      this.beginDefeat()
+      return
+    }
     if (this.kind === 'shell' && !this.boss && this.hits === 0) {
       this.hits = 1
       this.invulnerability = 0.75
@@ -258,6 +351,15 @@ export class Enemy {
         this.shellCover.rotation.z = 0.18
         this.shellCover.position.x = -0.22
         this.shellCover.scale.y = 0.90
+        if (this.cracks) {
+          this.shellCover.add(this.cracks)
+          this.cracks.position.set(0.13, -0.60, 0.05)
+        }
+        if (this.shellPlates[0]) this.shellPlates[0].rotation.z = 0.28
+        if (this.shellPlates[1]) {
+          this.shellPlates[1].position.y += 0.10
+          this.shellPlates[1].rotation.z = -0.20
+        }
       }
       shellBurst(this.game.scene, [this.x, 0.85, 0.45])
       this.nameLabel.element.textContent = '硬壳 · 壳已裂，再踢一次'
@@ -268,7 +370,7 @@ export class Enemy {
       return
     }
     if (!this.boss) {
-      this.defeated = true
+      this.beginDefeat()
       return
     }
     this.hits++
@@ -282,14 +384,14 @@ export class Enemy {
     const required = this.game.level.id === 4 ? 6 : 3
     this.nameLabel.element.textContent = `${this.game.level.id === 4 ? '霜星守望者' : '雨瞳苔灵'} · ${this.hits} / ${required}`
     if (this.hits === (this.game.level.id === 4 ? 2 : 1)) {
-      this.game.hud.showMessage('第二阶段：留意落雷！')
+      this.game.hud.showMessage(this.game.level.id === 4 ? '第二阶段：留意落冰与寒潮！' : '第二阶段：留意尘球与雷萤冲刺！')
     } else if (this.hits === (this.game.level.id === 4 ? 4 : 2)) {
       this.game.openBossArena()
       this.x = this.game.level.id === 4 ? 216 : 234
       this.left = this.x - 2
       this.right = this.x + 3
     } else if (this.hits >= required) {
-      this.defeated = true
+      this.beginDefeat()
       this.game.hud.showMessage('守卫安静下来了，去踢响雨铃吧！')
     } else {
       this.game.hud.showMessage(`还需要 ${required - this.hits} 次后踢`)
@@ -300,9 +402,13 @@ export class Enemy {
 export class Wave {
   constructor(public game: Game, public x: number, public y: number, public direction: number, public elevated: boolean) {
     const color = elevated ? '#b2b5d4' : '#9ec8d3'
-    this.visual = sphere(game.scene, 0.24, [x, y + (elevated ? 0.62 : 0), 0.15], color, [2.6, 0.55, 0.8])
+    this.visual = new THREE.Group()
+    this.visual.position.set(x, y + (elevated ? 0.62 : 0), 0.15)
+    game.scene.add(this.visual)
+    sphere(this.visual, 0.24, [0, 0, 0], color, [2.6, 0.55, 0.8])
+    sphere(this.visual, 0.11, [-direction * 0.38, 0.04, -0.02], color, [1.5, 0.55, 0.65])
   }
-  visual: THREE.Mesh
+  visual: THREE.Group
   life = 3
   update(dt: number): boolean {
     if (!this.game.isPlaying()) return true

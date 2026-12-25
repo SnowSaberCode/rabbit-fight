@@ -341,7 +341,7 @@ export function doubleJumpEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple,
   animate()
 }
 
-export function kickEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, direction: number): void {
+export function kickEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, direction: number, connected = false): void {
   const root = new THREE.Group()
   root.position.set(...at)
   parent.add(root)
@@ -353,9 +353,10 @@ export function kickEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, direc
     root.add(arc)
     arcs.push(arc)
   }
-  const flash = glow(root, [direction * 0.58, 0.02, -0.12], '#ffe499', 1.45, 0.55)
+  const flash = glow(root, [direction * 0.58, 0.02, -0.12], '#ffe499', connected ? 1.10 : 0.70, connected ? 0.55 : 0.16)
   const impactRing = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 6, 28), new THREE.MeshBasicMaterial({ color: '#fff4c7', transparent: true, depthWrite: false }))
   impactRing.position.set(direction * 0.68, 0.02, 0.10)
+  impactRing.visible = connected
   root.add(impactRing)
   arcs.push(impactRing)
   for (let i = 0; i < 4; i++) {
@@ -371,8 +372,74 @@ export function kickEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, direc
     root.scale.set(direction * scale, scale, scale)
     impactRing.scale.setScalar(1 + t * 5)
     arcs.forEach((arc) => { (arc.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t * 2.5) })
-    ;(flash.material as THREE.SpriteMaterial).opacity = Math.max(0, 0.55 - t * 1.5)
+    ;(flash.material as THREE.SpriteMaterial).opacity = Math.max(0, (connected ? 0.55 : 0.16) - t * 1.5)
     if (t < 0.40) requestAnimationFrame(animate)
+    else parent.remove(root)
+  }
+  animate()
+}
+
+export function dandelionEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, target: THREE.Vector3Tuple): void {
+  const root = new THREE.Group()
+  root.position.set(...at)
+  parent.add(root)
+  const seeds: Array<{ mesh: THREE.Mesh, offset: THREE.Vector3, drift: THREE.Vector3, delay: number }> = []
+  for (let index = 0; index < 9; index++) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff9e9', transparent: true, depthWrite: false }))
+    const angle = index * Math.PI * 2 / 9
+    const offset = new THREE.Vector3(Math.cos(angle) * 0.22, Math.sin(angle) * 0.18, Math.sin(angle * 2) * 0.12)
+    const guided = index < 6
+    const drift = guided
+      ? new THREE.Vector3(target[0] - at[0], target[1] - at[1], target[2] - at[2]).multiplyScalar(0.72 + index * 0.035)
+      : new THREE.Vector3(Math.cos(angle) * 0.85, 0.9 + index * 0.10, Math.sin(angle) * 0.35)
+    mesh.position.copy(offset)
+    root.add(mesh)
+    seeds.push({ mesh, offset, drift, delay: index * 0.025 })
+  }
+  const start = performance.now()
+  const animate = () => {
+    const age = (performance.now() - start) / 1000
+    for (const seed of seeds) {
+      const progress = THREE.MathUtils.clamp((age - seed.delay) / 0.85, 0, 1)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      seed.mesh.position.copy(seed.offset).addScaledVector(seed.drift, eased)
+      seed.mesh.position.y += Math.sin(progress * Math.PI) * 0.25
+      seed.mesh.scale.setScalar(0.8 + Math.sin(progress * Math.PI) * 0.35)
+      ;(seed.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - Math.max(0, progress - 0.62) / 0.38)
+    }
+    if (age < 1.15) requestAnimationFrame(animate)
+    else parent.remove(root)
+  }
+  animate()
+}
+
+export function defeatEffect(parent: THREE.Object3D, at: THREE.Vector3Tuple, kind: 'grass' | 'dust' | 'shell' | 'mushroom' | 'firefly'): void {
+  const root = new THREE.Group()
+  root.position.set(...at)
+  parent.add(root)
+  const color = kind === 'grass' ? '#b9c77c' : kind === 'dust' ? '#aab1ae' : kind === 'firefly' ? '#ead88d' : '#d8c69d'
+  const count = kind === 'dust' ? 6 : 8
+  const particles: Array<{ mesh: THREE.Mesh, direction: THREE.Vector3, spin: number }> = []
+  for (let index = 0; index < count; index++) {
+    const angle = index * Math.PI * 2 / count
+    const geometry = kind === 'grass'
+      ? new THREE.TetrahedronGeometry(0.10, 0)
+      : new THREE.SphereGeometry(kind === 'dust' ? 0.13 : 0.07, 10, 7)
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }))
+    root.add(mesh)
+    particles.push({ mesh, direction: new THREE.Vector3(Math.cos(angle) * (0.65 + index * 0.05), 0.45 + (index % 3) * 0.25, Math.sin(angle) * 0.35), spin: 1.5 + index * 0.3 })
+  }
+  const start = performance.now()
+  const animate = () => {
+    const progress = Math.min(1, (performance.now() - start) / 650)
+    for (const particle of particles) {
+      particle.mesh.position.copy(particle.direction).multiplyScalar(progress)
+      particle.mesh.position.y += Math.sin(progress * Math.PI) * 0.35
+      particle.mesh.rotation.z = progress * particle.spin
+      particle.mesh.scale.setScalar(kind === 'dust' ? 0.7 + progress * 1.5 : 1 - progress * 0.45)
+      ;(particle.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - progress
+    }
+    if (progress < 1) requestAnimationFrame(animate)
     else parent.remove(root)
   }
   animate()

@@ -222,7 +222,10 @@ export class HUD {
 
   updateStats(): void {
     const airJump = this.game.doubleJumpUnlocked && this.game.level.id > 1 ? `<span class="air-jump">${this.game.player.airJumpsUsed ? '◇' : '◆'} 月影</span>` : ''
-    this.stats.innerHTML = `<strong>萝小草</strong><span class="health">${'♥'.repeat(this.game.player.health)}${'♡'.repeat(Math.max(0, 3 - this.game.player.health))}</span><br><span>饱饱 ${'●'.repeat(this.game.player.fullness)}${'○'.repeat(Math.max(0, 3 - this.game.player.fullness))}${airJump}</span>`
+    const bite = this.game.biteUnlocked && this.game.level.id > 2 ? '<span class="bite-skill">◆ 冲咬</span>' : ''
+    this.stats.innerHTML = `<strong>萝小草</strong><span class="health">${'♥'.repeat(this.game.player.health)}${'♡'.repeat(Math.max(0, 3 - this.game.player.health))}</span><br><span>饱饱 ${'●'.repeat(this.game.player.fullness)}${'○'.repeat(Math.max(0, 3 - this.game.player.fullness))}${airJump}${bite}</span>`
+    const interactButton = this.touch.querySelector<HTMLButtonElement>('[data-action="interact"]')
+    if (interactButton) interactButton.textContent = this.game.biteUnlocked && this.game.level.id > 2 ? '吃草\n蓄力咬' : '吃草'
   }
 
   updateObjectives(): void {
@@ -344,6 +347,24 @@ export class HUD {
     note.textContent = '在空中再按一次跳跃，就能再次跃起。之后的关卡都可以使用。'
     const next = this.button('镶嵌宝石，进入第二关', () => this.game.resultAction(), true)
     const restart = this.button('先留在这里 · 重玩第一关', () => this.game.restartLevel())
+    card.append(icon, title, skill, note, next, restart)
+    this.result.replaceChildren(card)
+    this.result.style.display = ''
+  }
+
+  showBiteReward(): void {
+    const card = document.createElement('div')
+    card.className = 'result-card gem-card'
+    const icon = document.createElement('div')
+    icon.className = 'gem-icon'
+    const title = document.createElement('h2')
+    title.textContent = '获得雨牙宝石'
+    const skill = document.createElement('h3')
+    skill.textContent = '蓄力冲咬'
+    const note = document.createElement('p')
+    note.textContent = '第三关起，按住 J 蓄力，松开向前冲咬；手机按住「吃草」按钮即可。短按仍用来吃草。'
+    const next = this.button('镶嵌宝石，进入雨啸泽国', () => this.game.resultAction(), true)
+    const restart = this.button('先留在这里 · 重玩第二关', () => this.game.restartLevel())
     card.append(icon, title, skill, note, next, restart)
     this.result.replaceChildren(card)
     this.result.style.display = ''
