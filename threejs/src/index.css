@@ -17,6 +17,7 @@ html, body, #root {
 
 button { font: inherit; }
 #game-root { position: fixed; inset: 0; }
+body[data-level="3"], body[data-level="3"] #root, body[data-level="3"] #game-root { background: #435d6d; }
 #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #label-layer { position: absolute; inset: 0; pointer-events: none; }
 #hud-root { position: absolute; inset: 0; pointer-events: none; }
@@ -243,6 +244,7 @@ button { font: inherit; }
   background: rgb(248 244 232 / 65%);
   color: #46564d;
   font-size: 18px;
+  white-space: pre-line;
   touch-action: none;
 }
 .touch-actions {

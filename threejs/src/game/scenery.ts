@@ -12,7 +12,10 @@ export interface SceneryRuntime {
   clouds: Array<{ mesh: THREE.Group, baseX: number, phase: number }>
   crowns: Array<{ mesh: THREE.Object3D, phase: number }>
   rain: THREE.Mesh[]
-  water: THREE.Mesh | null
+  water: THREE.Group | null
+  waterRipples: Array<{ mesh: THREE.Mesh, phase: number }>
+  rainEyeMaterial: THREE.MeshBasicMaterial | null
+  sunBreak: THREE.Sprite | null
 }
 
 interface Palette {
@@ -26,8 +29,8 @@ interface Palette {
 const PALETTES: Record<number, Palette> = {
   1: { far: '#bfd2c5', middle: '#a5bda9', leaves: ['#91ac90', '#87a382', '#9bb69a'], trunk: '#8a7663', soil: '#8b7565' },
   2: { far: '#27324b', middle: '#303a50', leaves: ['#354056', '#3b475d', '#45546a'], trunk: '#34364a', soil: '#4b3d4c' },
-  3: { far: '#6e8c9d', middle: '#89a4ad', leaves: ['#a9ced3', '#c1dfe1', '#8fb7c4'], trunk: '#526b7b', soil: '#526b7b' },
-  4: { far: '#6f8d91', middle: '#829d9e', leaves: ['#668a80', '#78998a', '#89a697'], trunk: '#52645f', soil: '#4e6268' },
+  3: { far: '#536f7b', middle: '#688a88', leaves: ['#6f9384', '#82a694', '#5e8378'], trunk: '#526b67', soil: '#4e6268' },
+  4: { far: '#6e8c9d', middle: '#89a4ad', leaves: ['#a9ced3', '#c1dfe1', '#8fb7c4'], trunk: '#526b7b', soil: '#526b7b' },
 }
 
 function layer(scene: THREE.Scene, factor: number): SceneryLayer {
@@ -71,9 +74,30 @@ function ripple(parent: THREE.Object3D, x: number, y: number, z: number, radius:
   parent.add(ring)
 }
 
+function rainWater(level: LevelSpec): { root: THREE.Group, ripples: Array<{ mesh: THREE.Mesh, phase: number }> } {
+  const root = new THREE.Group()
+  root.position.set(level.goalX / 2, -0.72, 0)
+  const surface = box(root, [level.goalX + 24, 0.12, 7], [0, 0, 0], '#4f7480')
+  surface.castShadow = false
+  const waterline = box(root, [level.goalX + 24, 0.025, 0.035], [0, 0.074, 3.52], '#9fc4bd')
+  waterline.castShadow = false
+  const underlight = box(root, [level.goalX + 24, 0.018, 0.025], [0, -0.02, 3.54], '#6f9b9b')
+  underlight.castShadow = false
+  const ripples: Array<{ mesh: THREE.Mesh, phase: number }> = []
+  for (let index = 0; index < 18; index++) {
+    const radius = 0.18 + (index % 3) * 0.07
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.012, 5, 24), new THREE.MeshBasicMaterial({ color: '#b5d3ca', transparent: true, opacity: 0.28, depthWrite: false }))
+    ring.rotation.x = Math.PI / 2
+    ring.position.set(-level.goalX / 2 + 3 + (index * 13.7) % level.goalX, 0.086, 2.5 - (index % 3) * 0.72)
+    root.add(ring)
+    ripples.push({ mesh: ring, phase: index * 0.61 })
+  }
+  return { root, ripples }
+}
+
 export function createScenery(scene: THREE.Scene, level: LevelSpec): SceneryRuntime {
   const palette = PALETTES[level.id]
-  const runtime: SceneryRuntime = { layers: [], clouds: [], crowns: [], rain: [], water: null }
+  const runtime: SceneryRuntime = { layers: [], clouds: [], crowns: [], rain: [], water: null, waterRipples: [], rainEyeMaterial: null, sunBreak: null }
   const far = layer(scene, 0.12)
   const middle = layer(scene, 0.34)
   const near = layer(scene, 0.66)
@@ -140,6 +164,7 @@ export function createScenery(scene: THREE.Scene, level: LevelSpec): SceneryRunt
   } else {
     for (let i = 0; i < Math.ceil(level.goalX / 16); i++) {
       const x = i * 16 + 4 + (i % 3) * 1.2
+      sphere(middle.group, 0.72, [x + 4.1, -0.65, -7], '#597a75', [1.6, 0.85, 0.85])
       shrub(middle.group, x + 4, -7, palette, i)
       for (let reed = 0; reed < 5; reed++) {
         const blade = grass(near.group, x + 1.8 + reed * 0.32, 0.08, '#78998a')
@@ -150,20 +175,54 @@ export function createScenery(scene: THREE.Scene, level: LevelSpec): SceneryRunt
         const lily = flower(near.group, x + 2.0, -0.06, '#c7d5d0')
         lily.scale.setScalar(0.40)
       }
-      if (i % 3 === 0) sphere(near.group, 0.40, [x + 5, 0.10, -4], '#758683', [1.3, 0.55, 0.85])
+      if (i % 3 === 0) {
+        sphere(near.group, 0.50, [x + 5, -0.12, -4], '#5c7a73', [1.4, 0.16, 0.9])
+        sphere(near.group, 0.40, [x + 5, 0.02, -4], '#758683', [1.3, 0.42, 0.85])
+      }
     }
-    runtime.water = box(scene, [level.goalX + 24, 0.12, 7], [level.goalX / 2, -0.72, 0], '#526f7c')
-    runtime.water.castShadow = false
+    const water = rainWater(level)
+    runtime.water = water.root
+    runtime.waterRipples = water.ripples
+    scene.add(water.root)
     const farWater = box(middle.group, [level.goalX + 40, 0.06, 8], [level.goalX / 2, -0.20, -7], '#68898f')
     farWater.castShadow = false
     for (let i = 0; i < 46; i++) {
       runtime.rain.push(box(scene, [0.018, 0.18 + (i % 3) * 0.035, 0.018], [(i * 1.7) % 13 - 6, (i * 0.71) % 6 + 0.3, -0.8 + (i % 3) * 0.6], '#b8cdd0'))
     }
+    for (const [x, width] of [[38, 1.3], [46, 1.7], [53, 1.1], [128, 1.4], [138, 1.8], [148, 1.2]] as const) {
+      sphere(scene, 0.40, [x, 0.018, 0.75], '#5f8383', [width, 0.045, 0.75])
+      sphere(scene, 0.20, [x - 0.12, 0.030, 0.90], '#8da9a2', [width * 0.55, 0.025, 0.32])
+    }
+    cylinder(scene, 0.14, 0.23, 2.15, [169.5, 1.05, -2.1], '#5f7467')
+    for (let index = 0; index < 4; index++) {
+      const angle = index * Math.PI / 2
+      sphere(scene, 0.65, [169.5 + Math.cos(angle) * 0.65, 2.25 + (index % 2) * 0.18, -2.2], index % 2 ? '#729681' : '#7fa28b', [1.2, 0.48, 0.85])
+    }
+    const arenaX = level.goalX - 11
+    const arenaRing = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.075, 8, 48), new THREE.MeshBasicMaterial({ color: '#91b5a5', transparent: true, opacity: 0.34, depthWrite: false }))
+    arenaRing.position.set(arenaX, 2.15, -5)
+    scene.add(arenaRing)
+    for (const side of [-1, 1]) {
+      cylinder(scene, 0.16, 0.23, 2.25, [arenaX + side * 5.6, 1.0, -3.5], '#607c75')
+      sphere(scene, 0.22, [arenaX + side * 5.6, 2.20, -3.5], '#a5c2ad', [0.75, 1.25, 0.75])
+      glow(scene, [arenaX + side * 5.6, 2.20, -3.65], '#bdd8bd', 0.85, 0.24)
+    }
+    for (const radius of [1.55, 2.20]) ripple(scene, arenaX, 0.035, -1.4, radius, '#9abcb0')
+    runtime.rainEyeMaterial = new THREE.MeshBasicMaterial({ color: '#aac6bb', transparent: true, opacity: 0.30, depthWrite: false, fog: false })
+    const rainEye = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.065, 8, 48), runtime.rainEyeMaterial)
+    rainEye.scale.y = 0.55
+    rainEye.position.set(arenaX, 4.25, -13)
+    far.group.add(rainEye)
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.24, 32), runtime.rainEyeMaterial)
+    pupil.position.set(arenaX, 4.25, -12.9)
+    far.group.add(pupil)
+    runtime.sunBreak = glow(scene, [arenaX + 4.5, 4.1, -8], '#f3dfa2', 5.5, 0)
+    runtime.sunBreak.visible = false
   }
 
   if (level.id !== 4) {
     for (let i = 0; i < Math.ceil(level.goalX / 18); i++) {
-      const color = level.id === 1 ? '#e5ece7' : level.id === 2 ? '#637982' : '#8ca3a8'
+      const color = level.id === 1 ? '#e5ece7' : level.id === 2 ? '#637982' : '#71898b'
       const mesh = cloud(air.group, i * 18 + 2, 4.7 + (i % 3) * 0.35, color, 0.85 + (i % 3) * 0.10)
       runtime.clouds.push({ mesh, baseX: i * 18 + 2, phase: i * 0.8 })
     }

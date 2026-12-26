@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Game, PlayerInput } from './game'
 import type { PlatformRuntime } from './types'
+import type { Enemy } from './entities'
 import { glow, hitEffect } from './visuals'
 
 const SPEED = 5.5
@@ -40,7 +41,10 @@ export class Player {
   private earBones: THREE.Bone[] = []
   private earOffsets: number[] = []
   biteCharge = 0
+  biteAttemptedEnemies = new Set<Enemy>()
+  biteHitEnemies = new Set<Enemy>()
   private chargeGlow: THREE.Sprite | null = null
+  private interactHeldTime = 0
 
   constructor(public game: Game) {}
 
@@ -78,6 +82,8 @@ export class Player {
   }
 
   update(dt: number, input: PlayerInput): void {
+    if (input.interact) this.interactHeldTime = 0
+    if (input.interactHeld) this.interactHeldTime += dt
     this.invulnerability = Math.max(0, this.invulnerability - dt)
     this.lockedJumpHintCooldown = Math.max(0, this.lockedJumpHintCooldown - dt)
     this.landingTimer = Math.max(0, this.landingTimer - dt)
@@ -89,10 +95,10 @@ export class Player {
     if (this.actionTimer > 0) {
       if (input.kick) {
         this.bufferedAction = 'kick'
-        this.bufferedActionTimer = 0.18
+        this.bufferedActionTimer = Math.max(0.18, this.actionTimer + 0.12)
       } else if (input.interact) {
         this.bufferedAction = 'interact'
-        this.bufferedActionTimer = 0.18
+        this.bufferedActionTimer = Math.max(0.18, this.actionTimer + 0.12)
       }
     }
     this.coyoteTimer = this.onFloor ? 0.12 : Math.max(0, this.coyoteTimer - dt)
@@ -116,8 +122,13 @@ export class Player {
       this.bufferedAction = ''
       this.bufferedActionTimer = 0
       if (action === 'kick') this.startAction('hind_kick', 0.46, true)
-      else if (this.onFloor) this.startAction('chew', 0.60, false)
-      locked = this.actionTimer > 0
+      else if (this.onFloor) {
+        if (this.game.biteUnlocked && this.game.level.id > 2) {
+          this.startBiteCharge()
+          if (!input.interactHeld) this.releaseBite()
+        } else this.startAction('chew', 0.60, false)
+      }
+      locked = this.action === 'bite_charge' || this.actionTimer > 0
     }
     let direction = 0
     if (!locked) {
@@ -321,15 +332,19 @@ export class Player {
 
   private releaseBite(): void {
     if (this.action !== 'bite_charge') return
-    if (this.actionElapsed < 0.22) {
+    const heldTime = Math.max(this.actionElapsed, this.interactHeldTime)
+    this.interactHeldTime = 0
+    if (heldTime < 0.22) {
       this.action = ''
       this.biteCharge = 0
       this.startAction('chew', 0.60, false)
       return
     }
-    this.biteCharge = Math.min(1, this.actionElapsed / 0.90)
+    this.biteCharge = Math.min(1, heldTime / 0.90)
+    this.biteAttemptedEnemies.clear()
+    this.biteHitEnemies.clear()
     this.startAction('bite_dash', 0.30 + this.biteCharge * 0.08, false)
-    this.game.sound.playSfx('kick', -5, 1.28)
+    this.game.sound.playSfx('bite', -4, 1.05 + this.biteCharge * 0.18)
   }
 
   private startAction(name: string, duration: number, attack: boolean): void {
@@ -378,6 +393,9 @@ export class Player {
     this.attackPending = false
     this.dropKicking = false
     this.biteCharge = 0
+    this.interactHeldTime = 0
+    this.biteAttemptedEnemies.clear()
+    this.biteHitEnemies.clear()
     if (this.chargeGlow) this.chargeGlow.visible = false
     this.jumpBuffer = 0
     this.coyoteTimer = 0

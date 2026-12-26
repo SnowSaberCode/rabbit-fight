@@ -243,7 +243,7 @@ export class HUD {
     }
     if (this.game.level.id === 3) {
       const phase = this.game.rainTime % 10
-      const weather = phase >= 6 ? '暴雨' : phase >= 5 ? '将雨' : '雨歇'
+      const weather = this.game.rainCleared ? '放晴' : phase >= 6 ? '暴雨' : phase >= 5 ? '将雨' : '雨歇'
       this.objectives.innerHTML = `<span class="rain-status">${weather}</span><span class="objective-secondary">✿ ${this.game.clovers} / 5　苗圃 ${this.game.grownNurseries} / ${this.game.level.nurseries.length}</span>`
       return
     }

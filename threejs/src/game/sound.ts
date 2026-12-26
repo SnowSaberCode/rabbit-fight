@@ -5,7 +5,7 @@ export class SoundBank {
   enabled = true
 
   constructor() {
-    for (const name of ['jump', 'kick', 'hit', 'eat', 'poop', 'grow', 'collect', 'hurt', 'checkpoint', 'goal']) {
+    for (const name of ['jump', 'kick', 'bite', 'hit', 'eat', 'poop', 'grow', 'collect', 'hurt', 'checkpoint', 'goal']) {
       this.streams.set(name, new Audio(`${import.meta.env.BASE_URL}assets/audio/${name}.wav`))
     }
     window.addEventListener('pointerdown', this.unlock, { passive: true })

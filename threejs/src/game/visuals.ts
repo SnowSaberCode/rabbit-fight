@@ -136,6 +136,49 @@ export function platform(parent: THREE.Object3D, spec: BoxSpec, color: string, t
   }
 }
 
+export function waterLilyPlatform(parent: THREE.Object3D, spec: BoxSpec, color: string): PlatformRuntime {
+  const h = spec.h ?? 0.24
+  const z = spec.z ?? 4
+  const radius = spec.w / 2
+  const root = new THREE.Group()
+  root.position.set(spec.x, spec.y, 0)
+  parent.add(root)
+  const shape = new THREE.Shape()
+  const segments = 28
+  const notch = 0.42
+  shape.moveTo(0, 0)
+  for (let index = 0; index <= segments; index++) {
+    const angle = notch / 2 + index / segments * (Math.PI * 2 - notch)
+    const edge = radius * (1 + Math.sin(index * 2.1) * 0.018)
+    shape.lineTo(Math.cos(angle) * edge, Math.sin(angle) * edge)
+  }
+  shape.closePath()
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.025, bevelThickness: 0.025 })
+  geometry.rotateX(Math.PI / 2)
+  const leaf = new THREE.Mesh(geometry, material(color))
+  leaf.position.y = h / 2
+  leaf.scale.z = 0.76
+  leaf.castShadow = true
+  leaf.receiveShadow = true
+  root.add(leaf)
+  for (let index = 0; index < 7; index++) {
+    const angle = 0.45 + index * 0.86
+    const vein = box(root, [radius * 0.68, 0.012, 0.018], [Math.cos(angle) * radius * 0.34, h / 2 + 0.035, Math.sin(angle) * radius * 0.25], '#a9c7ad')
+    vein.rotation.y = -angle
+    vein.castShadow = false
+  }
+  for (const [x, zDrop, size] of [[-0.28, 0.20, 0.040], [0.18, -0.16, 0.030]] as const) {
+    const drop = sphere(root, size, [x * spec.w, h / 2 + 0.065, zDrop * spec.w], '#d5e8df', [1, 0.70, 1])
+    drop.castShadow = false
+  }
+  return {
+    ...spec, h, z, top: spec.y + h / 2, bottom: spec.y - h / 2,
+    left: spec.x - spec.w / 2, right: spec.x + spec.w / 2,
+    mesh: root, active: true, baseX: spec.x, baseY: spec.y,
+    previousX: spec.x, previousY: spec.y,
+  }
+}
+
 function blade(parent: THREE.Object3D, height: number, width: number, bend: number, at: THREE.Vector3Tuple, color: string, angle: number): THREE.Mesh {
   const shape = new THREE.Shape()
   shape.moveTo(-width, 0)
@@ -228,7 +271,7 @@ export function clover(parent: THREE.Object3D, at: THREE.Vector3Tuple): THREE.Gr
   return root
 }
 
-export function dandelion(parent: THREE.Object3D, x: number, style: 'meadow' | 'moon' | 'frost'): { root: THREE.Group, puff: THREE.Group } {
+export function dandelion(parent: THREE.Object3D, x: number, style: 'meadow' | 'moon' | 'rain' | 'frost'): { root: THREE.Group, puff: THREE.Group } {
   const root = new THREE.Group()
   root.position.set(x, 0.10, 0)
   parent.add(root)
@@ -240,14 +283,14 @@ export function dandelion(parent: THREE.Object3D, x: number, style: 'meadow' | '
   const puff = new THREE.Group()
   puff.position.y = 0.76
   root.add(puff)
-  const seedColor = style === 'frost' ? '#e0f7f2' : style === 'moon' ? '#e2d7f2' : '#f7f3e6'
+  const seedColor = style === 'frost' ? '#e0f7f2' : style === 'rain' ? '#e3efdf' : style === 'moon' ? '#e2d7f2' : '#f7f3e6'
   sphere(puff, 0.13, [0, 0, 0], style === 'meadow' ? '#eee9d6' : seedColor, [0.9, 0.9, 0.9])
   for (let i = 0; i < 14; i++) {
     const angle = i * Math.PI * 2 / 14
     const seed = sphere(puff, 0.065, [Math.cos(angle) * 0.25, Math.sin(angle) * 0.25, 0], seedColor, [0.72, 1.15, 0.55])
     seed.rotation.z = angle - Math.PI * 0.5
   }
-  if (style !== 'meadow') glow(puff, [0, 0, -0.20], style === 'frost' ? '#a8e1dc' : '#c1b5e7', 1.1, 0.30)
+  if (style !== 'meadow') glow(puff, [0, 0, -0.20], style === 'frost' ? '#a8e1dc' : style === 'rain' ? '#b4d8c8' : '#c1b5e7', 1.1, 0.30)
   return { root, puff }
 }
 

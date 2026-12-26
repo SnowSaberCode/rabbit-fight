@@ -5,7 +5,7 @@ import { HUD } from './hud'
 import { Player } from './player'
 import { Enemy, Icicle, Strike, Wave } from './entities'
 import { LEVELS } from './levels/data'
-import { blobShadow, box, clover as makeClover, cylinder, dandelion as makeDandelion, dandelionEffect, doubleJumpEffect, flower, flowerBud as makeFlowerBud, glow, grass as makeGrass, hitEffect, kickEffect, label, platform, removeVisual, skyGradient, sphere } from './visuals'
+import { blobShadow, box, clover as makeClover, cylinder, dandelion as makeDandelion, dandelionEffect, doubleJumpEffect, flower, flowerBud as makeFlowerBud, glow, grass as makeGrass, hitEffect, kickEffect, label, platform, removeVisual, skyGradient, sphere, waterLilyPlatform } from './visuals'
 import type { LevelId, LevelSpec, LeafSpec, PlatformRuntime, SaveData } from './types'
 import { SoundBank } from './sound'
 import { createScenery } from './scenery'
@@ -38,6 +38,7 @@ interface NurseryState {
   platform: PlatformRuntime
   marker: ReturnType<typeof label>
   sprout: THREE.Group
+  shelter: THREE.Group
   soil: THREE.Mesh
   ripple: THREE.Mesh
   growth: number
@@ -75,6 +76,7 @@ export class Game {
   time = 0
   rainTime = 0
   rainBossPhase = 0
+  rainCleared = false
   waterLevel = 0
   strikeCooldown = 2.2
   waveSerial = 0
@@ -109,6 +111,9 @@ export class Game {
   private celebration: Array<{ mesh: THREE.Mesh, vx: number, vy: number, life: number }> = []
   private rainMeshes: THREE.Mesh[] = []
   private rainLeafRings: Array<{ body: PlatformRuntime, ring: THREE.Mesh }> = []
+  private rainRipples: Array<{ mesh: THREE.Mesh, phase: number }> = []
+  private rainEyeMaterial: THREE.MeshBasicMaterial | null = null
+  private sunBreak: THREE.Sprite | null = null
   private cloudStates: Array<{ mesh: THREE.Group, baseX: number, phase: number }> = []
   private parallaxLayers: SceneryLayer[] = []
   private crownStates: Array<{ mesh: THREE.Object3D, phase: number }> = []
@@ -116,7 +121,7 @@ export class Game {
   private groundParts: PlatformRuntime[] = []
   private checkpointStates: Array<{ x: number, root: THREE.Group, light: THREE.Mesh, halo: THREE.Sprite, signFace: THREE.Mesh, activated: boolean, activationTime: number }> = []
   private sun: THREE.DirectionalLight | null = null
-  private waterSurface: THREE.Mesh | null = null
+  private waterSurface: THREE.Group | null = null
   private playerShadow: THREE.Mesh | null = null
   private shadowY = 0
   private journeyStage = -1
@@ -184,6 +189,7 @@ export class Game {
   }
 
   private buildLevel(): void {
+    document.body.dataset.level = String(this.level.id)
     this.labelRenderer.domElement.replaceChildren()
     this.journeyStage = -1
     this.objectiveTimer = 0
@@ -224,7 +230,11 @@ export class Game {
     this.scene.add(fill)
     this.waterSurface = null
     this.rainLeafRings = []
+    this.rainRipples = []
+    this.rainEyeMaterial = null
+    this.sunBreak = null
     this.rainBossPhase = 0
+    this.rainCleared = false
     this.platforms = []
     this.leaves = []
     this.phasePlatforms = []
@@ -322,7 +332,9 @@ export class Game {
     }
     if (this.phasePlatforms.length) label(this.scene, '月影桥', [44, 1.35, -0.3], '#d6cee8', 14)
     for (const spec of this.level.leaves) {
-      const body = platform(this.scene, { ...spec, stable: true }, this.level.earth, this.level.turf)
+      const body = spec.waterDriven
+        ? waterLilyPlatform(this.scene, { ...spec, stable: true }, '#709d87')
+        : platform(this.scene, { ...spec, stable: true }, this.level.earth, this.level.turf)
       this.leaves.push({ ...body, spec })
       this.platforms.push(body)
       if (spec.waterDriven) {
@@ -368,11 +380,23 @@ export class Game {
       const sprout = makeGrass(this.scene, spec.x, 0.22, this.level.id === 1 ? '#7fa268' : '#8eb5a8', true)
       sprout.scale.setScalar(0.48)
       sprout.visible = false
-      const body = platform(this.scene, { x: spec.platformX, y: spec.platformY, w: spec.width, h: spec.height }, '#829ca6', '#a9d0c4')
+      const shelter = new THREE.Group()
+      shelter.position.set(spec.x, 0, -0.55)
+      shelter.visible = false
+      this.scene.add(shelter)
+      if (this.level.id === 3) {
+        for (const side of [-1, 1]) {
+          cylinder(shelter, 0.025, 0.045, 1.25, [side * 0.68, 0.62, 0], '#69836b')
+          const canopy = sphere(shelter, 0.72, [side * 0.42, 1.42, 0], side > 0 ? '#7fa28b' : '#729681', [1.15, 0.20, 0.72])
+          canopy.rotation.z = side * 0.18
+        }
+        glow(shelter, [0, 0.85, -0.25], '#d5dfb0', 1.35, 0.20)
+      }
+      const body = platform(this.scene, { x: spec.platformX, y: spec.platformY, w: spec.width, h: spec.height }, '#829ca6', this.level.id === 3 ? '#9dbb8f' : '#a9d0c4')
       body.active = false
       body.mesh.visible = false
       this.platforms.push(body)
-      this.nurseryStates.push({ fertilized: false, platform: body, marker, sprout, soil, ripple, growth: 0 })
+      this.nurseryStates.push({ fertilized: false, platform: body, marker, sprout, shelter, soil, ripple, growth: 0 })
     })
     this.level.clovers.forEach((at) => {
       const mesh = makeClover(this.scene, at)
@@ -387,8 +411,8 @@ export class Game {
       this.budStates.push({ x, mesh: root, bud, blossom, guideGlow, bloomed: false, bloomTime: 0, label: budLabel, petals })
     })
     this.level.dandelions.forEach((x) => {
-      const { puff } = makeDandelion(this.scene, x, this.level.id === 1 ? 'meadow' : this.level.id === 2 ? 'moon' : 'frost')
-      const text = this.level.id === 1 ? '蒲公英 · 弹起后向右移动' : this.level.id === 2 ? '月光蒲公英 · 弹起后向右移动' : '霜花弹跳菇 · 弹起后向右移动'
+      const { puff } = makeDandelion(this.scene, x, this.level.id === 1 ? 'meadow' : this.level.id === 2 ? 'moon' : this.level.id === 3 ? 'rain' : 'frost')
+      const text = this.level.id === 1 ? '蒲公英 · 弹起后向右移动' : this.level.id === 2 ? '月光蒲公英 · 弹起后向右移动' : this.level.id === 3 ? '雨绒弹跳花 · 弹起后向右移动' : '霜花弹跳菇 · 弹起后向右移动'
       const marker = label(this.scene, text, [x, 1.55, 0], this.level.id === 1 ? '#4f644d' : '#f2ecd8', 14)
       this.dandelionStates.push({ x, puff, marker, cooldown: 0, discovered: false, squash: 0 })
     })
@@ -407,6 +431,10 @@ export class Game {
         sphere(root, 0.048, [-0.20 + Math.cos(angle) * 0.055, 1.04 + Math.sin(angle) * 0.055, 0.105], '#8c9b62', [1, 1, 0.45])
       }
       box(root, [0.24, 0.035, 0.035], [0.16, 1.04, 0.105], '#b7a67c')
+      if (this.level.id === 3) {
+        const canopy = sphere(root, 0.42, [0, 1.66, -0.05], '#7fa28b', [1.25, 0.18, 0.72])
+        canopy.rotation.z = -0.08
+      }
       const light = sphere(root, 0.085, [0, 1.42, 0], '#f2dfa0', [1, 1, 0.75])
       const halo = glow(root, [0, 1.42, -0.15], '#f5dfa0', 0.85, 0.32)
       this.checkpointStates.push({ x, root, light, halo, signFace, activated: false, activationTime: -1 })
@@ -476,6 +504,9 @@ export class Game {
     this.crownStates = runtime.crowns
     this.rainMeshes = runtime.rain
     this.waterSurface = runtime.water
+    this.rainRipples = runtime.waterRipples
+    this.rainEyeMaterial = runtime.rainEyeMaterial
+    this.sunBreak = runtime.sunBreak
   }
 
   private update(dt: number): void {
@@ -627,14 +658,24 @@ export class Game {
       this.strikeCooldown = 3.3
     }
     if (this.level.id !== 3) return
-    this.rainTime += dt
-    const bossWater = this.rainBossPhase === 1 ? 0.38 : this.rainBossPhase >= 2 ? 0.65 : 0
-    const target = Math.max(this.isStorm() ? 0.65 : 0, bossWater)
+    if (!this.rainCleared) this.rainTime += dt
+    const bossWater = this.rainCleared ? 0 : this.rainBossPhase === 1 ? 0.38 : this.rainBossPhase >= 2 ? 0.65 : 0
+    const target = this.rainCleared ? 0 : Math.max(this.isStorm() ? 0.65 : 0, bossWater)
     this.waterLevel = THREE.MathUtils.lerp(this.waterLevel, target, Math.min(1, dt * 1.5))
     if (this.waterSurface) this.waterSurface.position.y = -0.72 + this.waterLevel * 0.95
+    for (const ripple of this.rainRipples) {
+      const cycle = (this.time * (this.isStorm() ? 0.85 : 0.45) + ripple.phase) % 1
+      ripple.mesh.scale.setScalar(0.65 + cycle * 1.1)
+      ;(ripple.mesh.material as THREE.MeshBasicMaterial).opacity = this.rainCleared ? 0.10 * (1 - cycle) : (0.16 + this.waterLevel * 0.20) * (1 - cycle)
+    }
+    if (this.rainEyeMaterial) this.rainEyeMaterial.opacity = THREE.MathUtils.lerp(this.rainEyeMaterial.opacity, this.rainCleared ? 0.08 : 0.30, Math.min(1, dt * 2))
+    if (this.sunBreak) {
+      this.sunBreak.visible = this.rainCleared
+      this.sunBreak.material.opacity = THREE.MathUtils.lerp(this.sunBreak.material.opacity, this.rainCleared ? 0.48 : 0, Math.min(1, dt * 2))
+    }
     this.rainMeshes.forEach((drop, index) => {
       const nearPlayer = Math.abs(drop.position.x - this.player.x) < 1.1
-      drop.visible = (this.isStorm() || index % 2 === 0) && (!nearPlayer || index % 3 !== 0)
+      drop.visible = !this.rainCleared && (this.isStorm() || index % 2 === 0) && (!nearPlayer || index % 3 !== 0)
       drop.position.y -= dt * 3.0
       if (drop.position.y < 0.1) drop.position.y = 6.4 + (index % 5) * 0.16
       drop.position.x = this.camera.position.x + ((index * 1.7) % 13) - 6
@@ -662,7 +703,8 @@ export class Game {
       }
       const difference = this.player.x - state.x
       state.marker.visible = Math.abs(difference) < 3.2
-      if (state.cooldown > 0 || !this.player.onFloor || this.player.actionTimer > 0 || Math.abs(difference) > 0.68 || Math.abs(this.player.y - 0.10) > 0.30) continue
+      const interacting = this.pending.interact || this.pending.interactHeld || this.player.action === 'bite_charge' || this.player.action === 'chew'
+      if (state.cooldown > 0 || interacting || !this.player.onFloor || this.player.actionTimer > 0 || Math.abs(difference) > 0.68 || Math.abs(this.player.y - 0.10) > 0.30) continue
       state.cooldown = 0.85
       state.squash = 0.4
       this.player.bounce(14)
@@ -784,6 +826,7 @@ export class Game {
         nursery.platform.mesh.scale.set(0.06 + eased * 0.94, 0.70 + eased * 0.30, 1)
         nursery.platform.mesh.position.y = nursery.platform.baseY - (1 - eased) * 0.10
         nursery.sprout.scale.setScalar(0.05 + eased * 0.43)
+        nursery.shelter.scale.setScalar(0.05 + eased * 0.95)
         nursery.soil.scale.set(1 + Math.sin(nursery.growth * Math.PI) * 0.08, 1, 1 + Math.sin(nursery.growth * Math.PI) * 0.08)
         nursery.ripple.visible = nursery.growth < 1
         nursery.ripple.scale.setScalar(0.70 + nursery.growth * 1.6)
@@ -792,6 +835,7 @@ export class Game {
         nursery.platform.mesh.scale.set(1, 1, 1)
         nursery.platform.mesh.position.y = nursery.platform.baseY
         nursery.sprout.scale.setScalar(0.48)
+        nursery.shelter.scale.setScalar(1)
         nursery.soil.scale.set(1, 1, 1)
         nursery.ripple.visible = false
       }
@@ -1188,6 +1232,8 @@ export class Game {
       state.platform.mesh.position.y = state.platform.baseY - 0.10
       state.sprout.visible = true
       state.sprout.scale.setScalar(0.05)
+      state.shelter.visible = this.level.id === 3
+      state.shelter.scale.setScalar(0.05)
       state.ripple.visible = true
       state.marker.element.textContent = '✓'
       this.grownNurseries++
@@ -1211,12 +1257,19 @@ export class Game {
     const direction = this.player.facing
     let connected = false
     for (const enemy of this.enemies) {
-      if (enemy.defeated) continue
+      if (enemy.defeated || this.player.biteAttemptedEnemies.has(enemy)) continue
       const difference = enemy.x - this.player.x
       if (Math.abs(enemy.y - this.player.y) > 1.5) continue
       const forward = difference * direction
       if (forward < -0.25 || forward > 1.20) continue
-      enemy.receiveAttack('bite')
+      const result = enemy.receiveAttack('bite')
+      if (result === 'ignored') continue
+      this.player.biteAttemptedEnemies.add(enemy)
+      if (result === 'immune') {
+        hitEffect(this.scene, [enemy.x, enemy.y + 0.72, 0.50], '#a9d8d0')
+        continue
+      }
+      this.player.biteHitEnemies.add(enemy)
       hitEffect(this.scene, [enemy.x, enemy.y + 0.55, 0.50], '#f2c8a9')
       connected = true
     }
@@ -1236,13 +1289,18 @@ export class Game {
       const difference = enemy.x - this.player.x
       if (Math.abs(enemy.y - this.player.y) > 1.8) continue
       if (kind === 'drop_kick' ? Math.abs(difference) > range : (difference * direction < -0.35 && Math.abs(difference) > 0.65) || Math.abs(difference) > range) continue
-      enemy.receiveAttack()
+      const result = enemy.receiveAttack()
+      if (result === 'ignored') continue
+      if (result === 'immune') {
+        hitEffect(this.scene, [enemy.x, 0.85, 0.55], '#a9d8d0')
+        continue
+      }
       hitEffect(this.scene, [enemy.x, 0.65, 0.55])
       connected = true
     }
     if (this.bell && Math.abs(this.bell.position.x - this.player.x) <= range && Math.abs(this.player.y - this.level.goalY) < 1.8) {
       const boss = this.enemies.find((enemy) => enemy.boss && !enemy.defeated)
-      if (boss) this.hud.showMessage(this.level.id === 4 ? '先用六次后踢击碎守望者冰甲' : '先用三次后踢安抚雨瞳苔灵')
+      if (boss) this.hud.showMessage(this.level.id === 4 ? '先用六次后踢击碎守望者冰甲' : '用三次后踢或冲咬安抚雨瞳苔灵')
       else {
         connected = true
         this.finishLevel()
@@ -1307,8 +1365,21 @@ export class Game {
     this.strikes.push(new Strike(this, x))
   }
 
+  clearRain(): void {
+    if (this.level.id !== 3 || this.rainCleared) return
+    this.rainCleared = true
+    this.rainBossPhase = 0
+    this.rainTime = 0
+    this.waves.forEach((wave) => removeVisual(this.scene, wave.visual))
+    this.waves = []
+    this.rainMeshes.forEach((drop) => { drop.visible = false })
+    this.rainEyeMaterial?.color.set('#ead9a6')
+    if (this.sunBreak) this.sunBreak.visible = true
+    this.hud.updateObjectives()
+  }
+
   isStorm(): boolean {
-    return this.level.id === 3 && this.rainTime % 10 >= 6
+    return this.level.id === 3 && !this.rainCleared && this.rainTime % 10 >= 6
   }
 
   isRainSheltered(x: number): boolean {
@@ -1450,6 +1521,7 @@ export class Game {
     this.sound.dispose()
     this.labelRenderer.domElement.remove()
     this.renderer.dispose()
+    delete document.body.dataset.level
     delete window.__gameProbe
     window.__GAME_READY__ = false
   }

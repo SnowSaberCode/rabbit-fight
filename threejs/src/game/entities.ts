@@ -3,6 +3,8 @@ import type { Game } from './game'
 import type { EnemyKind } from './types'
 import { cylinder, defeatEffect, glow, hitEffect, label, shellBurst, sphere } from './visuals'
 
+export type AttackResult = 'hit' | 'immune' | 'ignored'
+
 export class Enemy {
   x: number
   y = 0.08
@@ -71,6 +73,13 @@ export class Enemy {
     if (kind === 'shell' || boss) {
       if (boss) {
         sphere(this.visual, 0.58, [-0.13, 0.60, -0.05], color, [1.05, 1, 1])
+        if (game.level.id === 3) {
+          glow(this.visual, [0.10, 0.63, -0.28], '#b8d9c5', 1.25, 0.28)
+          for (let index = 0; index < 3; index++) {
+            const leaf = sphere(this.visual, 0.34, [-0.34 + index * 0.26, 0.45 + (index % 2) * 0.10, -0.30], '#6f9781', [0.75, 1.20, 0.55])
+            leaf.rotation.z = -0.45 + index * 0.42
+          }
+        }
       } else {
         const cover = new THREE.Group()
         cover.position.set(-0.13, 0.60, -0.05)
@@ -84,9 +93,14 @@ export class Enemy {
       }
       const count = boss ? (game.level.id === 4 ? 6 : 3) : 4
       for (let i = 0; i < count; i++) {
-        const shard = cylinder(this.visual, 0.02, 0.10, 0.40, [-0.4 + i * 0.20, 1.02 + (i % 2) * 0.08, 0.10], '#d3e9e8')
-        shard.rotation.z = -0.3 + i * 0.16
-        this.spikes.push(shard)
+        if (boss && game.level.id === 3) {
+          const pearl = sphere(this.visual, 0.115, [-0.30 + i * 0.30, 1.15 + (i % 2) * 0.08, 0.12], '#c5ddd0', [0.85, 1.15, 0.85])
+          this.spikes.push(pearl)
+        } else {
+          const shard = cylinder(this.visual, 0.02, 0.10, 0.40, [-0.4 + i * 0.20, 1.02 + (i % 2) * 0.08, 0.10], '#d3e9e8')
+          shard.rotation.z = -0.3 + i * 0.16
+          this.spikes.push(shard)
+        }
       }
     } else if (kind === 'mushroom') {
       sphere(this.visual, 0.55, [0, 0.72, 0], '#a2c7c3', [1.2, 0.58, 1])
@@ -119,7 +133,7 @@ export class Enemy {
     if (kind === 'dust') {
       this.mouth = sphere(this.visual, 0.08, [0.40, 0.42, 0.05], '#454341', [0.55, 0.75, 0.55])
     }
-    const title = boss ? (game.level.id === 4 ? '霜星守望者 · 冰甲 0 / 6' : '雨瞳苔灵 · 雨甲 0 / 3') : kind === 'grass' ? '草团 · 冲撞' : kind === 'dust' ? '尘团 · 吐尘球' : kind === 'shell' ? '硬壳 · 后踢两次' : kind === 'mushroom' ? '雨菇团 · 收伞后踢' : '雷萤 · 预警冲刺'
+    const title = boss ? (game.level.id === 4 ? '霜星守望者 · 冰甲 0 / 6' : '雨瞳苔灵 · 雨甲 0 / 3') : kind === 'grass' ? '草团 · 冲撞' : kind === 'dust' ? '尘团 · 吐尘球' : kind === 'shell' ? '硬壳 · 后踢两次' : kind === 'mushroom' ? '雨菇团 · 收伞后攻击' : '雷萤 · 预警冲刺'
     this.nameLabel = label(this.visual, title, [0, boss ? 2.25 : 1.65, 0], '#f0e4c4', boss ? 18 : 14)
     this.warning = label(this.visual, '!', [0, 1.30, 0], '#ead79c', 26)
     this.warning.visible = false
@@ -177,7 +191,8 @@ export class Enemy {
     if (this.kind === 'firefly') this.visual.position.y = this.y + 0.45 + Math.sin(this.game.time * 3) * 0.16
     this.updatePresentation(dt)
     this.visual.rotation.y = THREE.MathUtils.lerp(this.visual.rotation.y, this.direction > 0 ? 0 : Math.PI, Math.min(1, dt * 8))
-    if (this.game.player.action !== 'bite_dash' && this.state !== 'windup' && Math.abs(this.x - this.game.player.x) < 0.85 && Math.abs(this.game.player.y - this.y) < 1.2) {
+    const biteProtected = this.game.player.action === 'bite_dash' && this.game.player.biteHitEnemies.has(this)
+    if (!biteProtected && this.state !== 'windup' && Math.abs(this.x - this.game.player.x) < 0.85 && Math.abs(this.game.player.y - this.y) < 1.2) {
       this.game.player.takeDamage(this.x)
     }
   }
@@ -327,13 +342,18 @@ export class Enemy {
         this.attackCharge = 0
         this.warning.visible = false
       }
-    } else if (this.attackCooldown <= 0 && Math.abs(difference) < 7.5) {
+      return
+    }
+    if (this.attackCooldown <= 0 && Math.abs(difference) < 7.5) {
       const elevated = this.hits > 0 && this.game.waveSerial % 2 === 1
       this.attackCharge = this.hits === 0 ? 0.85 : this.hits === 1 ? 0.75 : 0.65
       this.attackCooldown = this.hits === 0 ? 3.1 : this.hits === 1 ? 2.65 : 2.15
       this.direction = Math.sign(difference) || -1
+      this.state = 'patrol'
+      this.timer = 0
       this.warning.element.textContent = elevated ? '高位水弹' : '低位水弹'
       this.warning.visible = true
+      return
     }
     this.updatePatrol(dt, difference)
   }
@@ -358,17 +378,17 @@ export class Enemy {
     }
   }
 
-  receiveAttack(source: 'kick' | 'bite' = 'kick'): void {
-    if (this.defeated || this.invulnerability > 0) return
+  receiveAttack(source: 'kick' | 'bite' = 'kick'): AttackResult {
+    if (this.defeated || this.invulnerability > 0) return 'ignored'
     if (this.kind === 'mushroom' && this.spikeOpen) {
-      this.game.hud.showMessage(source === 'bite' ? '雨菇打开了，等收伞再冲咬' : '雨菇打开了，等收伞再后踢')
-      return
+      this.game.hud.showMessage(source === 'bite' ? '雨菇张伞防御，等收伞再冲咬' : '雨菇张伞防御，等收伞再后踢')
+      return 'immune'
     }
     this.hitPulse = 0.18
     this.hitDirection = this.x >= this.game.player.x ? 1 : -1
     if (source === 'bite' && !this.boss) {
       this.beginDefeat()
-      return
+      return 'hit'
     }
     if (this.kind === 'shell' && !this.boss && this.hits === 0) {
       this.hits = 1
@@ -394,11 +414,11 @@ export class Enemy {
       this.timer = 0.85
       hitEffect(this.game.scene, [this.x, 0.7, 0.4])
       this.game.hud.showMessage('硬壳裂开了，再后踢一次')
-      return
+      return 'hit'
     }
     if (!this.boss) {
       this.beginDefeat()
-      return
+      return 'hit'
     }
     this.hits++
     this.invulnerability = 0.75
@@ -420,15 +440,13 @@ export class Enemy {
       this.left = this.x - 2
       this.right = this.x + 3
     } else if (this.hits >= required) {
-      if (this.game.level.id === 3) {
-        this.game.rainBossPhase = 0
-        this.game.rainTime = 0
-      }
+      if (this.game.level.id === 3) this.game.clearRain()
       this.beginDefeat()
       this.game.hud.showMessage(this.game.level.id === 3 ? '雨眼放晴了，去踢响雨铃吧！' : '守卫安静下来了，去踢响雨铃吧！')
     } else {
       this.game.hud.showMessage(`还需要 ${required - this.hits} 次有效攻击`)
     }
+    return 'hit'
   }
 }
 
