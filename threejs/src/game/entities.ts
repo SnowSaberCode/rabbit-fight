@@ -34,6 +34,8 @@ export class Enemy {
   nameLabel: ReturnType<typeof label>
   warning: ReturnType<typeof label>
   spikes: THREE.Object3D[] = []
+  healthBar: THREE.Group | null = null
+  private healthSegments: THREE.Mesh[] = []
 
   constructor(public game: Game, public kind: EnemyKind, x: number, public left: number, public right: number, public boss = false) {
     this.x = x
@@ -137,6 +139,28 @@ export class Enemy {
     this.nameLabel = label(this.visual, title, [0, boss ? 2.25 : 1.65, 0], '#f0e4c4', boss ? 18 : 14)
     this.warning = label(this.visual, '!', [0, 1.30, 0], '#ead79c', 26)
     this.warning.visible = false
+    if (kind === 'shell' && !boss) {
+      this.warning.position.y = 1.95
+      this.healthBar = new THREE.Group()
+      this.healthBar.position.set(0, 1.30, 0.65)
+      this.healthBar.visible = false
+      this.visual.add(this.healthBar)
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.14), new THREE.MeshBasicMaterial({ color: '#3f4541', transparent: true, opacity: 0.82, depthTest: false, depthWrite: false }))
+      back.renderOrder = 20
+      this.healthBar.add(back)
+      for (let index = 0; index < 2; index++) {
+        const x = (index - 0.5) * 0.38
+        const empty = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.075), new THREE.MeshBasicMaterial({ color: '#777268', depthTest: false, depthWrite: false }))
+        empty.position.set(x, 0, 0.01)
+        empty.renderOrder = 21
+        this.healthBar.add(empty)
+        const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.30, 0.052), new THREE.MeshBasicMaterial({ color: '#edca7d', depthTest: false, depthWrite: false }))
+        fill.position.set(x, 0, 0.02)
+        fill.renderOrder = 22
+        this.healthBar.add(fill)
+        this.healthSegments.push(fill)
+      }
+    }
   }
 
   update(dt: number): void {
@@ -170,6 +194,11 @@ export class Enemy {
     bodyMaterial.emissiveIntensity = this.hitPulse / 0.18 * 0.75
     this.invulnerability = Math.max(0, this.invulnerability - dt)
     this.nameLabel.visible = Math.abs(this.x - this.game.player.x) < 4.2
+    if (this.healthBar) {
+      const remaining = Math.max(0, 2 - this.hits)
+      this.healthBar.visible = this.hits > 0 && Math.abs(this.x - this.game.player.x) < 4.2
+      this.healthSegments.forEach((segment, index) => { segment.visible = index < remaining })
+    }
     if (this.phasePause > 0) {
       this.phasePause -= dt
       this.attackCharge = 0
@@ -369,6 +398,7 @@ export class Enemy {
     this.deathTime = 0
     this.warning.visible = false
     this.nameLabel.visible = false
+    if (this.healthBar) this.healthBar.visible = false
     this.spikes.forEach((spike) => { spike.visible = false })
     defeatEffect(this.game.scene, [this.x, this.y + 0.48, 0.35], this.kind)
     if (this.kind === 'shell') {

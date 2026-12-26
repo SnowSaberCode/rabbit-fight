@@ -167,17 +167,17 @@ export function createScenery(scene: THREE.Scene, level: LevelSpec): SceneryRunt
       sphere(middle.group, 0.72, [x + 4.1, -0.65, -7], '#597a75', [1.6, 0.85, 0.85])
       shrub(middle.group, x + 4, -7, palette, i)
       for (let reed = 0; reed < 5; reed++) {
-        const blade = grass(near.group, x + 1.8 + reed * 0.32, 0.08, '#78998a')
+        const blade = grass(scene, x + 1.8 + reed * 0.32, 0.08, '#78998a')
         blade.scale.set(0.40, 0.80 + reed * 0.09, 0.40)
       }
       if (i % 2 === 0) {
-        sphere(near.group, 0.35, [x + 2.0, -0.12, -4], '#668a80', [1.25, 0.12, 0.80])
-        const lily = flower(near.group, x + 2.0, -0.06, '#c7d5d0')
+        sphere(scene, 0.35, [x + 2.0, -0.12, -4], '#668a80', [1.25, 0.12, 0.80])
+        const lily = flower(scene, x + 2.0, -0.06, '#c7d5d0')
         lily.scale.setScalar(0.40)
       }
       if (i % 3 === 0) {
-        sphere(near.group, 0.50, [x + 5, -0.12, -4], '#5c7a73', [1.4, 0.16, 0.9])
-        sphere(near.group, 0.40, [x + 5, 0.02, -4], '#758683', [1.3, 0.42, 0.85])
+        sphere(scene, 0.50, [x + 5, -0.12, -4], '#5c7a73', [1.4, 0.16, 0.9])
+        sphere(scene, 0.40, [x + 5, 0.02, -4], '#758683', [1.3, 0.42, 0.85])
       }
     }
     const water = rainWater(level)
