@@ -21,6 +21,9 @@ export class HUD {
   frostButton: HTMLButtonElement
   rainButton: HTMLButtonElement
   moonReturnButton: HTMLButtonElement
+  private chargeMeter: HTMLDivElement
+  private chargeFill: HTMLDivElement
+  private threatIndicator: HTMLDivElement
   private listeners: Array<() => void> = []
 
   constructor(public game: Game) {
@@ -51,6 +54,15 @@ export class HUD {
     this.buildStart()
     this.buildPause()
     this.touch = this.buildTouch()
+    this.chargeMeter = document.createElement('div')
+    this.chargeMeter.id = 'charge-meter'
+    this.chargeMeter.style.display = 'none'
+    this.chargeFill = document.createElement('div')
+    this.chargeMeter.append(this.chargeFill)
+    this.threatIndicator = document.createElement('div')
+    this.threatIndicator.id = 'threat-indicator'
+    this.threatIndicator.style.display = 'none'
+    this.root.append(this.chargeMeter, this.threatIndicator)
     this.updateStats()
     this.updateObjectives()
     document.body.append(this.root)
@@ -92,7 +104,7 @@ export class HUD {
     const preview = document.createElement('div')
     preview.className = 'start-preview'
     const previewImage = document.createElement('img')
-    previewImage.src = `${import.meta.env.BASE_URL}assets/models/preview.png`
+    previewImage.src = `${import.meta.env.BASE_URL}assets/models/preview.webp`
     previewImage.alt = '萝小草'
     preview.append(previewImage)
     const content = document.createElement('div')
@@ -268,6 +280,24 @@ export class HUD {
     this.message.textContent = text
     this.message.style.display = ''
     this.game.messageTimer = duration
+  }
+
+  updateCharge(value: number, visible: boolean): void {
+    const progress = Math.max(0, Math.min(1, value))
+    this.chargeMeter.style.display = visible ? '' : 'none'
+    this.chargeFill.style.transform = `scaleX(${progress})`
+    this.chargeMeter.classList.toggle('ready', progress >= 1)
+    const button = this.touch.querySelector<HTMLButtonElement>('[data-action="interact"]')
+    if (!button) return
+    button.style.setProperty('--charge', `${Math.round(progress * 100)}%`)
+    button.classList.toggle('charging', visible)
+  }
+
+  updateThreat(direction: -1 | 0 | 1): void {
+    this.threatIndicator.style.display = direction === 0 ? 'none' : ''
+    if (direction === 0) return
+    this.threatIndicator.textContent = direction < 0 ? '← 来袭' : '来袭 →'
+    this.threatIndicator.dataset.side = direction < 0 ? 'left' : 'right'
   }
 
   setMoonReturn(visible: boolean): void {

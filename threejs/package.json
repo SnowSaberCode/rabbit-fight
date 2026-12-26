@@ -9,6 +9,7 @@
     "check": "tsc -b",
     "preview": "vite preview",
     "verify": "node scripts/verify-game.mjs",
+    "verify:rain": "node scripts/verify-rain-systems.mjs",
     "playtest": "node scripts/playtest-level.mjs"
   },
   "dependencies": {

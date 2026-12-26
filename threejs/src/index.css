@@ -104,6 +104,59 @@ body[data-level="3"], body[data-level="3"] #root, body[data-level="3"] #game-roo
   font-size: 14px;
 }
 
+#charge-meter {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  z-index: 4;
+  width: 140px;
+  height: 9px;
+  padding: 2px;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  background: rgb(52 63 54 / 62%);
+  pointer-events: none;
+}
+#charge-meter > div {
+  width: 100%;
+  height: 100%;
+  transform-origin: left;
+  border-radius: 5px;
+  background: #e8ca7d;
+  transition: transform 60ms linear;
+}
+#charge-meter.ready { box-shadow: 0 0 14px rgb(232 202 125 / 70%); }
+#threat-indicator {
+  position: absolute;
+  top: 46%;
+  z-index: 4;
+  padding: 7px 10px;
+  border: 1px solid rgb(238 207 143 / 65%);
+  border-radius: 12px;
+  background: rgb(72 67 55 / 78%);
+  color: #f0d99f;
+  font-size: 14px;
+  pointer-events: none;
+}
+#threat-indicator[data-side="left"] { left: 14px; }
+#threat-indicator[data-side="right"] { right: 14px; }
+.touch-actions button[data-action="interact"] {
+  background: linear-gradient(to top, rgb(232 202 125 / 88%) var(--charge, 0%), rgb(248 244 232 / 65%) var(--charge, 0%));
+}
+.touch-actions button[data-action="interact"].charging { border-color: rgb(232 202 125 / 90%); }
+
+.enemy-shield {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgb(213 238 228 / 75%);
+  border-radius: 50%;
+  background: rgb(70 102 94 / 78%);
+  box-shadow: 0 0 12px rgb(184 216 197 / 30%);
+  text-shadow: none;
+}
+
 .world-label {
   white-space: nowrap;
   font-family: RabbitSans, sans-serif;

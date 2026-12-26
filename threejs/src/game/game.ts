@@ -214,6 +214,7 @@ export class Game {
     this.sun = sun
     sun.position.set(-5, 9, 7)
     sun.castShadow = true
+    sun.shadow.intensity = this.level.id === 3 ? 0.62 : 0.82
     const shadowSize = window.innerWidth < 700 ? 1024 : 2048
     sun.shadow.mapSize.set(shadowSize, shadowSize)
     sun.shadow.bias = -0.0002
@@ -522,7 +523,11 @@ export class Game {
       this.regionTimer -= dt
       if (this.regionTimer <= 0) this.hud.region.style.display = 'none'
     }
-    if (!this.isPlaying()) return
+    if (!this.isPlaying()) {
+      this.hud.updateCharge(0, false)
+      this.hud.updateThreat(0)
+      return
+    }
     if (this.hitStop > 0) {
       this.hitStop = Math.max(0, this.hitStop - dt)
       this.updateCamera(dt)
@@ -536,10 +541,22 @@ export class Game {
     this.pending.move = digitalMove || this.touchMove
     this.pending.interactHeld = this.keys.has('KeyJ') || this.touchKeys.has('interact')
     this.player.update(dt, this.pending)
+    this.hud.updateCharge(this.player.biteCharge, this.player.action === 'bite_charge')
     this.updateJourney()
     this.updatePlayerShadow()
     this.pending = { move: this.pending.move, jump: false, jumpReleased: false, kick: false, interact: false, interactHeld: this.pending.interactHeld, interactReleased: false, poop: false }
-    this.enemies.forEach((enemy) => enemy.update(dt))
+    let labelEnemy: Enemy | null = null
+    let labelDistance = Infinity
+    for (const enemy of this.enemies) {
+      if (enemy.defeated) continue
+      const distance = Math.abs(enemy.x - this.player.x)
+      if (distance < labelDistance && distance < (enemy.boss ? 6 : 4.2)) {
+        labelEnemy = enemy
+        labelDistance = distance
+      }
+    }
+    this.enemies.forEach((enemy) => enemy.update(dt, enemy === labelEnemy))
+    this.updateThreatIndicator()
     this.icicles.forEach((icicle) => icicle.update(dt))
     this.updateMusic()
     this.waves = this.waves.filter((wave) => !wave.update(dt))
@@ -782,9 +799,19 @@ export class Game {
 
   private updateGrass(dt: number): void {
     const touch = window.matchMedia('(pointer: coarse)').matches
+    let focusedGrass: (typeof this.grassStates)[number] | null = null
+    let focusedDistance = 4.2
+    for (const grass of this.grassStates) {
+      if (grass.eaten) continue
+      const distance = Math.abs(grass.x - this.player.x)
+      if (distance < focusedDistance) {
+        focusedGrass = grass
+        focusedDistance = distance
+      }
+    }
     for (const grass of this.grassStates) {
       const distance = Math.abs(grass.x - this.player.x)
-      grass.marker.visible = !grass.eaten && distance < 4.2
+      grass.marker.visible = grass === focusedGrass
       grass.marker.element.textContent = distance < 2.1 ? (touch ? '吃嫩草' : 'J 吃嫩草') : '可吃嫩草'
       if (!grass.eaten) {
         ;(grass.halo.material as THREE.SpriteMaterial).opacity = 0.28 + Math.sin(this.time * 2.6 + grass.x) * 0.07
@@ -916,7 +943,10 @@ export class Game {
   private getCameraLookAhead(): number {
     const width = this.camera.right - this.camera.left
     const portrait = window.innerHeight > window.innerWidth
-    if (portrait) return Math.min(2.2, width * 0.26) * this.player.facing
+    if (portrait) {
+      const threatAhead = this.enemies.some((enemy) => !enemy.defeated && (enemy.state === 'windup' || enemy.state === 'charge') && Math.sign(enemy.x - this.player.x) === this.player.facing && Math.abs(enemy.x - this.player.x) < 7)
+      return (Math.min(2.2, width * 0.26) + (threatAhead ? 0.8 : 0)) * this.player.facing
+    }
     return Math.min(2.2, width * 0.18)
   }
 
@@ -977,6 +1007,31 @@ export class Game {
     else if (!hint && this.player.x < 6) hint = touch ? '左侧转盘移动 · 右侧按钮跳跃与后踢' : 'A / D 移动　Space 跳跃　J 吃草　K 后踢'
     this.hud.setMoonReturn(this.canMoonReturn())
     this.hud.showHint(hint)
+  }
+
+  private updateThreatIndicator(): void {
+    const viewLeft = this.camera.position.x + this.camera.left
+    const viewRight = this.camera.position.x + this.camera.right
+    let direction: -1 | 0 | 1 = 0
+    let nearest = 8
+    for (const enemy of this.enemies) {
+      if (enemy.defeated || (enemy.state !== 'windup' && enemy.state !== 'charge')) continue
+      const distance = Math.abs(enemy.x - this.player.x)
+      const offscreen = enemy.x < viewLeft || enemy.x > viewRight
+      if (offscreen && distance < nearest) {
+        nearest = distance
+        direction = enemy.x < this.player.x ? -1 : 1
+      }
+    }
+    for (const wave of this.waves) {
+      const distance = Math.abs(wave.x - this.player.x)
+      const offscreen = wave.x < viewLeft || wave.x > viewRight
+      if (offscreen && distance < nearest) {
+        nearest = distance
+        direction = wave.x < this.player.x ? -1 : 1
+      }
+    }
+    this.hud.updateThreat(direction)
   }
 
   private updateCamera(dt: number): void {

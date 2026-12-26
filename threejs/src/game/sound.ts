@@ -6,7 +6,9 @@ export class SoundBank {
 
   constructor() {
     for (const name of ['jump', 'kick', 'bite', 'hit', 'eat', 'poop', 'grow', 'collect', 'hurt', 'checkpoint', 'goal']) {
-      this.streams.set(name, new Audio(`${import.meta.env.BASE_URL}assets/audio/${name}.wav`))
+      const stream = new Audio(`${import.meta.env.BASE_URL}assets/audio/${name}.webm`)
+      stream.preload = 'none'
+      this.streams.set(name, stream)
     }
     window.addEventListener('pointerdown', this.unlock, { passive: true })
     window.addEventListener('keydown', this.unlock, { passive: true })
@@ -20,7 +22,8 @@ export class SoundBank {
     if (this.current === name) return
     this.current = name
     this.music?.pause()
-    this.music = new Audio(`${import.meta.env.BASE_URL}assets/audio/${name}.wav`)
+    this.music = new Audio(`${import.meta.env.BASE_URL}assets/audio/${name}.webm`)
+    this.music.preload = 'none'
     this.music.loop = true
     this.music.volume = 0.30
     if (this.enabled) void this.music.play().catch(() => undefined)

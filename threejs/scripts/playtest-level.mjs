@@ -18,11 +18,17 @@ const result = await page.evaluate(async (timeout) => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }))
     window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }))
   }
+  const bite = () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', bubbles: true }))
+    window.setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyJ', bubbles: true })), 340)
+  }
+  let bites = 0
   let lastKick = 0
   let lastAction = 0
   let lastJump = 0
   let combatFacing = 1
   let combatUntil = 0
+  const shouldBite = (enemy) => game.level.id > 2 && (enemy.kind === 'firefly' || (enemy.boss && enemy.hits < 2))
   let jumps = 0
   const start = performance.now()
   const trail = []
@@ -45,7 +51,7 @@ const result = await page.evaluate(async (timeout) => {
     const waiting = !mustReturn && !jumpDanger && !phaseWait && (phaseBrake || Boolean(grass || bud || (nursery && game.player.fullness > 0)))
     const huntingBoss = livingBoss && x > (game.level.id === 3 ? 198 : 205)
     const bossDirection = huntingBoss && Math.abs(livingBoss.x - x) > 1.55 ? Math.sign(livingBoss.x - x) : 0
-    const combatEnemy = game.enemies.find((enemy) => !enemy.defeated && Math.abs(enemy.x - x) < 2.55 && Math.abs(enemy.y - game.player.y) < 1.65)
+    const combatEnemy = game.enemies.find((enemy) => !enemy.defeated && Math.abs(enemy.x - x) < (shouldBite(enemy) ? 4.1 : 2.55) && Math.abs(enemy.y - game.player.y) < 1.65)
     const moveDirection = combatEnemy ? (Math.sign(combatEnemy.x - x) || 1) : (mustReturn ? -1 : (huntingBoss ? bossDirection : 1))
     if (combatEnemy) {
       if (now > combatUntil) {
@@ -66,9 +72,16 @@ const result = await page.evaluate(async (timeout) => {
       press('KeyS')
       lastAction = now
     }
-    if (game.enemies.some((enemy) => !enemy.defeated && Math.abs(enemy.x - x) < 2.55) && now - lastKick > 650) {
-      press('KeyK')
-      lastKick = now
+    if (combatEnemy && Math.abs(combatEnemy.x - x) < (shouldBite(combatEnemy) ? 4.1 : 2.55) && now - lastKick > 650) {
+      const useBite = shouldBite(combatEnemy)
+      if (useBite) {
+        bite()
+        bites++
+        lastKick = now + 500
+      } else {
+        press('KeyK')
+        lastKick = now
+      }
     }
     const obstacle = game.platforms.some((platform) => platform.active && platform.left > x && platform.left < x + 0.65 && platform.top > game.player.y + 0.2 && platform.bottom < game.player.y + 1.4)
     const gap = game.player.onFloor && !game.platforms.some((platform) => platform.active && x + 0.65 > platform.left && x + 0.65 < platform.right && Math.abs(platform.top - game.player.y) < 0.25)
@@ -112,6 +125,7 @@ const result = await page.evaluate(async (timeout) => {
     actors: game.enemies.map((enemy) => ({ kind: enemy.kind, x: enemy.x, state: enemy.state, defeated: enemy.defeated })),
     playerAction: game.player.action,
     jumps,
+    bites,
     elapsed: (performance.now() - start) / 1000,
     message: game.hud.message.textContent,
     trail: game.mode === 'result' ? trail.filter((entry) => entry.second % 10 === 0) : trail,

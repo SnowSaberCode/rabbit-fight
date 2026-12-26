@@ -56,6 +56,8 @@ html, body, #root { height: 100dvh; }
     font-size: 11px;
     line-height: 1.4;
   }
+  #charge-meter { bottom: calc(190px + env(safe-area-inset-bottom)); width: 120px; }
+  #threat-indicator { top: 34%; }
   .world-label { font-size: 11px !important; }
 
   .touch-dial {

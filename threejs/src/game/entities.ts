@@ -35,7 +35,9 @@ export class Enemy {
   warning: ReturnType<typeof label>
   spikes: THREE.Object3D[] = []
   healthBar: THREE.Group | null = null
+  shieldLabel: ReturnType<typeof label> | null = null
   private healthSegments: THREE.Mesh[] = []
+  private armorHits = 0
 
   constructor(public game: Game, public kind: EnemyKind, x: number, public left: number, public right: number, public boss = false) {
     this.x = x
@@ -139,31 +141,39 @@ export class Enemy {
     this.nameLabel = label(this.visual, title, [0, boss ? 2.25 : 1.65, 0], '#f0e4c4', boss ? 18 : 14)
     this.warning = label(this.visual, '!', [0, 1.30, 0], '#ead79c', 26)
     this.warning.visible = false
-    if (kind === 'shell' && !boss) {
-      this.warning.position.y = 1.95
+    this.armorHits = boss ? (game.level.id === 4 ? 6 : 3) : kind === 'shell' ? 2 : 0
+    if (this.armorHits > 0) {
+      if (!boss) this.warning.position.y = 1.95
       this.healthBar = new THREE.Group()
-      this.healthBar.position.set(0, 1.30, 0.65)
+      this.healthBar.position.set(0, boss ? 1.85 : 1.30, 0.65)
       this.healthBar.visible = false
       this.visual.add(this.healthBar)
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.14), new THREE.MeshBasicMaterial({ color: '#3f4541', transparent: true, opacity: 0.82, depthTest: false, depthWrite: false }))
+      const width = Math.max(0.84, this.armorHits * 0.22)
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(width + 0.08, 0.14), new THREE.MeshBasicMaterial({ color: '#3f4541', transparent: true, opacity: 0.82, depthTest: false, depthWrite: false }))
       back.renderOrder = 20
       this.healthBar.add(back)
-      for (let index = 0; index < 2; index++) {
-        const x = (index - 0.5) * 0.38
-        const empty = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.075), new THREE.MeshBasicMaterial({ color: '#777268', depthTest: false, depthWrite: false }))
+      const segmentWidth = width / this.armorHits
+      for (let index = 0; index < this.armorHits; index++) {
+        const x = (index - (this.armorHits - 1) / 2) * segmentWidth
+        const empty = new THREE.Mesh(new THREE.PlaneGeometry(segmentWidth - 0.035, 0.075), new THREE.MeshBasicMaterial({ color: '#777268', depthTest: false, depthWrite: false }))
         empty.position.set(x, 0, 0.01)
         empty.renderOrder = 21
         this.healthBar.add(empty)
-        const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.30, 0.052), new THREE.MeshBasicMaterial({ color: '#edca7d', depthTest: false, depthWrite: false }))
+        const fill = new THREE.Mesh(new THREE.PlaneGeometry(segmentWidth - 0.065, 0.052), new THREE.MeshBasicMaterial({ color: boss ? '#b7d8c5' : '#edca7d', depthTest: false, depthWrite: false }))
         fill.position.set(x, 0, 0.02)
         fill.renderOrder = 22
         this.healthBar.add(fill)
         this.healthSegments.push(fill)
       }
     }
+    if (kind === 'mushroom' || boss) {
+      this.shieldLabel = label(this.visual, '防', [0, boss ? 2.62 : 1.95, 0], '#d5eee4', 12)
+      this.shieldLabel.element.classList.add('enemy-shield')
+      this.shieldLabel.visible = false
+    }
   }
 
-  update(dt: number): void {
+  update(dt: number, showLabel = true): void {
     if (this.defeated) {
       this.deathTime += dt
       const progress = Math.min(1, this.deathTime / 0.55)
@@ -193,12 +203,13 @@ export class Enemy {
     bodyMaterial.emissive.set('#ffe9b0')
     bodyMaterial.emissiveIntensity = this.hitPulse / 0.18 * 0.75
     this.invulnerability = Math.max(0, this.invulnerability - dt)
-    this.nameLabel.visible = Math.abs(this.x - this.game.player.x) < 4.2
+    this.nameLabel.visible = showLabel
     if (this.healthBar) {
-      const remaining = Math.max(0, 2 - this.hits)
-      this.healthBar.visible = this.hits > 0 && Math.abs(this.x - this.game.player.x) < 4.2
+      const remaining = Math.max(0, this.armorHits - this.hits)
+      this.healthBar.visible = (this.boss || this.hits > 0) && Math.abs(this.x - this.game.player.x) < (this.boss ? 6 : 4.2)
       this.healthSegments.forEach((segment, index) => { segment.visible = index < remaining })
     }
+    if (this.shieldLabel) this.shieldLabel.visible = showLabel && (this.kind === 'mushroom' ? this.spikeOpen : this.invulnerability > 0)
     if (this.phasePause > 0) {
       this.phasePause -= dt
       this.attackCharge = 0
@@ -399,6 +410,7 @@ export class Enemy {
     this.warning.visible = false
     this.nameLabel.visible = false
     if (this.healthBar) this.healthBar.visible = false
+    if (this.shieldLabel) this.shieldLabel.visible = false
     this.spikes.forEach((spike) => { spike.visible = false })
     defeatEffect(this.game.scene, [this.x, this.y + 0.48, 0.35], this.kind)
     if (this.kind === 'shell') {

@@ -45,6 +45,7 @@ export class Player {
   biteHitEnemies = new Set<Enemy>()
   private chargeGlow: THREE.Sprite | null = null
   private interactHeldTime = 0
+  private chargeReadyNotified = false
 
   constructor(public game: Game) {}
 
@@ -104,6 +105,10 @@ export class Player {
     this.coyoteTimer = this.onFloor ? 0.12 : Math.max(0, this.coyoteTimer - dt)
     this.actionElapsed += dt
     if (this.action === 'bite_charge') this.biteCharge = Math.min(1, this.actionElapsed / 0.90)
+    if (this.action === 'bite_charge' && this.biteCharge >= 1 && !this.chargeReadyNotified) {
+      this.chargeReadyNotified = true
+      this.game.sound.playSfx('collect', -14, 1.35)
+    }
     if (this.actionTimer > 0) {
       this.actionTimer -= dt
       if (this.attackPending && this.actionElapsed >= 0.16) {
@@ -326,6 +331,7 @@ export class Player {
     this.actionElapsed = 0
     this.attackPending = false
     this.biteCharge = 0
+    this.chargeReadyNotified = false
     this.vx = 0
     this.game.sound.playSfx('eat', -18, 0.65)
   }
@@ -394,6 +400,7 @@ export class Player {
     this.dropKicking = false
     this.biteCharge = 0
     this.interactHeldTime = 0
+    this.chargeReadyNotified = false
     this.biteAttemptedEnemies.clear()
     this.biteHitEnemies.clear()
     if (this.chargeGlow) this.chargeGlow.visible = false
