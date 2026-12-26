@@ -269,7 +269,7 @@ export class Enemy {
       this.timer -= dt
       if (this.timer <= 0) {
         this.game.spawnWave(this.x + this.direction * 0.6, 0.55, this.direction, false)
-        this.attackCooldown = 2.7
+        this.attackCooldown = this.game.level.id === 1 ? 3.3 : 2.7
         this.state = 'recover'
         this.timer = 0.65
       }
@@ -300,7 +300,7 @@ export class Enemy {
     }
     if (this.kind === 'dust' && this.attackCooldown <= 0 && Math.abs(difference) > 2.2 && Math.abs(difference) < 6.4) {
       this.state = 'inhale'
-      this.timer = 0.35
+      this.timer = this.game.level.id === 1 ? 0.55 : 0.35
       this.direction = Math.sign(difference) || this.direction
     }
     else if (Math.abs(difference) < 2.8) {
@@ -406,6 +406,7 @@ export class Enemy {
 
   private beginDefeat(): void {
     this.defeated = true
+    this.game.noteEnemyDefeated()
     this.deathTime = 0
     this.warning.visible = false
     this.nameLabel.visible = false
@@ -500,6 +501,10 @@ export class Wave {
     game.scene.add(this.visual)
     sphere(this.visual, 0.24, [0, 0, 0], color, [2.6, 0.55, 0.8])
     sphere(this.visual, 0.11, [-direction * 0.38, 0.04, -0.02], color, [1.5, 0.55, 0.65])
+    if (game.level.id === 1) {
+      const trail = sphere(this.visual, 0.14, [-direction * 0.48, 0, -0.08], '#c9c0aa', [2.2, 0.28, 0.45])
+      trail.castShadow = false
+    }
   }
   visual: THREE.Group
   life = 3

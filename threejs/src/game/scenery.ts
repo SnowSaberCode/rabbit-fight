@@ -56,6 +56,16 @@ function cloud(parent: THREE.Object3D, x: number, y: number, color: string, scal
   return group
 }
 
+function meadowTree(parent: THREE.Object3D, x: number, palette: Palette, variant: number): void {
+  const root = new THREE.Group()
+  root.position.set(x, 0, -5)
+  parent.add(root)
+  cylinder(root, 0.09, 0.15, 1.45, [0, 0.72, 0], palette.trunk)
+  sphere(root, 0.78, [0, 1.68, 0], palette.leaves[variant % palette.leaves.length], [1.10, 0.82, 0.85])
+  sphere(root, 0.58, [-0.55, 1.52, 0.04], palette.leaves[(variant + 1) % palette.leaves.length], [1.05, 0.72, 0.82])
+  sphere(root, 0.54, [0.55, 1.50, 0.02], palette.leaves[(variant + 2) % palette.leaves.length], [1.05, 0.70, 0.82])
+}
+
 function mushroom(parent: THREE.Object3D, x: number, z: number, scale: number): void {
   const root = new THREE.Group()
   root.position.set(x, 0, z)
@@ -114,16 +124,20 @@ export function createScenery(scene: THREE.Scene, level: LevelSpec): SceneryRunt
     for (let i = 0; i < Math.ceil(level.goalX / 14); i++) {
       const x = i * 14 + 3 + (i % 3) * 1.1
       shrub(middle.group, x + 3, -7, palette, i)
-      sphere(near.group, 0.25, [x, 0.06, -4], '#9da28d', [1.25, 0.55, 0.8])
+      sphere(scene, 0.25, [x, 0.06, -4], '#9da28d', [1.25, 0.55, 0.8])
       if (i % 3 === 0) {
-        sphere(near.group, 0.90, [x + 4, -0.08, -4.5], '#a9c7c4', [1.55, 0.08, 0.75])
-        ripple(near.group, x + 4, -0.02, -4.5, 0.30, '#d4e1d7')
+        sphere(scene, 0.90, [x + 4, -0.08, -4.5], '#a9c7c4', [1.55, 0.08, 0.75])
+        ripple(scene, x + 4, -0.02, -4.5, 0.30, '#d4e1d7')
       }
       if (i % 2 === 0) {
-        const smallFlower = flower(near.group, x + 2.6, 0.06, '#ead0cb')
+        const smallFlower = flower(scene, x + 2.6, 0.06, '#ead0cb')
         smallFlower.scale.setScalar(0.48)
       }
     }
+    for (const [index, x] of [40, 85, 118].entries()) meadowTree(scene, x, palette, index)
+    const bellFlower = flower(scene, 147.5, 0.06, '#ead0cb')
+    bellFlower.scale.setScalar(0.42)
+    for (const x of [142.5, 145, 148.5]) glow(scene, [x, 0.48, -0.6], '#ead9a0', 0.24, 0.24)
   } else if (level.id === 2) {
     for (let i = 0; i < Math.ceil(level.goalX / 14); i++) {
       const x = i * 14 + 3 + (i % 2) * 1.3

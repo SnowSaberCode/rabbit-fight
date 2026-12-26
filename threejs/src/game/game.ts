@@ -39,6 +39,7 @@ interface NurseryState {
   marker: ReturnType<typeof label>
   sprout: THREE.Group
   shelter: THREE.Group
+  roots: THREE.Group
   soil: THREE.Mesh
   ripple: THREE.Mesh
   growth: number
@@ -131,6 +132,9 @@ export class Game {
   private moonAmbient: THREE.HemisphereLight | null = null
   private hitStop = 0
   private cameraShake = 0
+  private hasEatenGrass = false
+  private hasGrownNursery = false
+  private hasDefeatedEnemy = false
   private ready = false
   private disposed = false
 
@@ -192,6 +196,9 @@ export class Game {
     document.body.dataset.level = String(this.level.id)
     this.labelRenderer.domElement.replaceChildren()
     this.journeyStage = -1
+    this.hasEatenGrass = false
+    this.hasGrownNursery = false
+    this.hasDefeatedEnemy = false
     this.objectiveTimer = 0
     this.moonMissedIndex = -1
     this.moonPathSegments = []
@@ -393,11 +400,27 @@ export class Game {
         }
         glow(shelter, [0, 0.85, -0.25], '#d5dfb0', 1.35, 0.20)
       }
+      const roots = new THREE.Group()
+      roots.position.set(spec.x, 0, 0)
+      roots.visible = false
+      this.scene.add(roots)
+      if (this.level.id === 1) {
+        const dx = spec.platformX - spec.x
+        const dy = spec.platformY + spec.height / 2 + 0.08 - 0.22
+        const length = Math.hypot(dx, dy)
+        const vine = box(roots, [length, 0.035, 0.035], [dx / 2, 0.22 + dy / 2, 0.16], '#789666')
+        vine.rotation.z = Math.atan2(dy, dx)
+        for (let index = 1; index <= 4; index++) {
+          const progress = index / 5
+          const leaf = sphere(roots, 0.10, [dx * progress, 0.22 + dy * progress + 0.05, 0.17], index % 2 ? '#8fac78' : '#9bb883', [1.25, 0.45, 0.55])
+          leaf.rotation.z = index % 2 ? 0.45 : -0.45
+        }
+      }
       const body = platform(this.scene, { x: spec.platformX, y: spec.platformY, w: spec.width, h: spec.height }, '#829ca6', this.level.id === 3 ? '#9dbb8f' : '#a9d0c4')
       body.active = false
       body.mesh.visible = false
       this.platforms.push(body)
-      this.nurseryStates.push({ fertilized: false, platform: body, marker, sprout, shelter, soil, ripple, growth: 0 })
+      this.nurseryStates.push({ fertilized: false, platform: body, marker, sprout, shelter, roots, soil, ripple, growth: 0 })
     })
     this.level.clovers.forEach((at) => {
       const mesh = makeClover(this.scene, at)
@@ -611,16 +634,15 @@ export class Game {
     for (let index = 0; index < MEADOW_STAGES.length; index++) {
       if (this.player.x >= MEADOW_STAGES[index].x) next = index
     }
-    if (next > 1) {
-      this.journeyStage = next
-      this.regionTimer = 0
-      this.hud.region.style.display = 'none'
-      return
-    }
     if (next === this.journeyStage) return
     this.journeyStage = next
-    this.regionTimer = 0
-    this.hud.region.style.display = 'none'
+    if (next > 0) {
+      this.hud.showRegion(MEADOW_STAGES[next].name, MEADOW_STAGES[next].goal)
+      this.regionTimer = 2.2
+    } else {
+      this.regionTimer = 0
+      this.hud.region.style.display = 'none'
+    }
   }
 
   private updateCheckpoints(dt: number): void {
@@ -854,6 +876,7 @@ export class Game {
         nursery.platform.mesh.position.y = nursery.platform.baseY - (1 - eased) * 0.10
         nursery.sprout.scale.setScalar(0.05 + eased * 0.43)
         nursery.shelter.scale.setScalar(0.05 + eased * 0.95)
+        nursery.roots.scale.set(0.05 + eased * 0.95, 1, 1)
         nursery.soil.scale.set(1 + Math.sin(nursery.growth * Math.PI) * 0.08, 1, 1 + Math.sin(nursery.growth * Math.PI) * 0.08)
         nursery.ripple.visible = nursery.growth < 1
         nursery.ripple.scale.setScalar(0.70 + nursery.growth * 1.6)
@@ -863,6 +886,7 @@ export class Game {
         nursery.platform.mesh.position.y = nursery.platform.baseY
         nursery.sprout.scale.setScalar(0.48)
         nursery.shelter.scale.setScalar(1)
+        nursery.roots.scale.set(1, 1, 1)
         nursery.soil.scale.set(1, 1, 1)
         nursery.ripple.visible = false
       }
@@ -974,7 +998,7 @@ export class Game {
     const eat = touch ? '点「吃草」' : 'J 吃嫩草'
     const kick = touch ? '点「后踢」' : 'K 后踢'
     let hint = ''
-    if (this.grassStates.some((grass) => !grass.eaten && Math.abs(grass.x - this.player.x) < 1.75 && Math.abs(grass.y - this.player.y) < 1.4)) hint = `${eat}（恢复生命与饱饱值）`
+    if (!this.hasEatenGrass && this.grassStates.some((grass) => !grass.eaten && Math.abs(grass.x - this.player.x) < 1.75 && Math.abs(grass.y - this.player.y) < 1.4)) hint = `${eat}（恢复生命与饱饱值）`
     const nursery = this.nurseryStates.find((state, index) => !state.fertilized && Math.abs(this.level.nurseries[index].x - this.player.x) < 2.7)
     if (nursery) hint = this.player.fullness > 0 ? (touch ? '点「施肥」唤醒苗圃' : 'S 拉黑珍珠给苗圃施肥') : '苗圃需要肥料，先找嫩草吃'
     if (this.dandelionStates.some((state) => Math.abs(state.x - this.player.x) < 3.2)) hint = touch ? '走上去自动弹起 · 空中向右移动' : '走上去自动弹起 · 空中按 D 移向高台'
@@ -1003,6 +1027,7 @@ export class Game {
       hint = boss ? (this.level.id === 4 ? '先用六次后踢击碎守望者冰甲' : '用三次后踢或冲咬安抚雨瞳苔灵') : `${kick}雨铃`
       if (!boss && this.clovers < 5) hint += ` · ${this.missingCloverHint()}`
     }
+    if (!hint && this.level.id === 1 && this.hasGrownNursery && !this.hasDefeatedEnemy && this.player.x > 23 && this.player.x < 36) hint = `${kick}反击 · 等草团冲撞后再靠近`
     if (!hint && this.level.id === 3 && this.player.x < 9) hint = '雨歇时荷叶更稳，将雨与暴雨时留意水位'
     else if (!hint && this.player.x < 6) hint = touch ? '左侧转盘移动 · 右侧按钮跳跃与后踢' : 'A / D 移动　Space 跳跃　J 吃草　K 后踢'
     this.hud.setMoonReturn(this.canMoonReturn())
@@ -1218,27 +1243,43 @@ export class Game {
   }
 
   interact(): void {
+    let bud: (typeof this.budStates)[number] | null = null
+    let budDistance = Infinity
     if (this.openedBuds < this.level.budTotal) {
-      const bud = this.budStates.find((candidate) => !candidate.bloomed && Math.abs(candidate.x - this.player.x) < 2.2 && Math.abs(this.budHeight(candidate.x) - this.player.y) < 1.8)
-      if (bud) {
-        bud.bloomed = true
-        bud.label.visible = false
-        bud.bud.visible = false
-        bud.blossom.visible = true
-        bud.blossom.scale.set(1, 0.65, 1)
-        bud.petals.forEach((petal) => { petal.mesh.scale.copy(petal.base).multiplyScalar(0.05) })
-        bud.bloomTime = 0.55
-        hitEffect(this.scene, [bud.x, this.budHeight(bud.x) + 0.78, 0.15], '#efd1c5')
-        this.openedBuds++
-        this.player.health = Math.min(3, this.player.health + 1)
-        this.player.fullness = Math.min(3, this.player.fullness + 1)
-        this.hud.updateStats()
-        this.sound.playSfx('grow', -8, 1.15)
-        this.hud.showMessage(`花苞开啦！生命与饱饱值恢复 · ${this.openedBuds} / ${this.level.budTotal}`)
-        return
+      for (const candidate of this.budStates) {
+        const distance = Math.abs(candidate.x - this.player.x)
+        if (!candidate.bloomed && distance < 2.2 && Math.abs(this.budHeight(candidate.x) - this.player.y) < 1.8 && distance < budDistance) {
+          bud = candidate
+          budDistance = distance
+        }
       }
     }
-    const grass = this.grassStates.find((state) => !state.eaten && Math.abs(state.x - this.player.x) < 1.75 && Math.abs(state.y - this.player.y) < 1.4)
+    let grass: (typeof this.grassStates)[number] | null = null
+    let grassDistance = Infinity
+    for (const candidate of this.grassStates) {
+      const distance = Math.abs(candidate.x - this.player.x)
+      if (!candidate.eaten && distance < 1.75 && Math.abs(candidate.y - this.player.y) < 1.4 && distance < grassDistance) {
+        grass = candidate
+        grassDistance = distance
+      }
+    }
+    if (bud && (!grass || budDistance < grassDistance)) {
+      bud.bloomed = true
+      bud.label.visible = false
+      bud.bud.visible = false
+      bud.blossom.visible = true
+      bud.blossom.scale.set(1, 0.65, 1)
+      bud.petals.forEach((petal) => { petal.mesh.scale.copy(petal.base).multiplyScalar(0.05) })
+      bud.bloomTime = 0.55
+      hitEffect(this.scene, [bud.x, this.budHeight(bud.x) + 0.78, 0.15], '#efd1c5')
+      this.openedBuds++
+      this.player.health = Math.min(3, this.player.health + 1)
+      this.player.fullness = Math.min(3, this.player.fullness + 1)
+      this.hud.updateStats()
+      this.sound.playSfx('grow', -8, 1.15)
+      this.hud.showMessage(`花苞开啦！生命与饱饱值恢复 · ${this.openedBuds} / ${this.level.budTotal}`)
+      return
+    }
     if (grass) {
       grass.eaten = true
       grass.regrow = 20
@@ -1246,6 +1287,7 @@ export class Game {
       grass.halo.visible = false
       grass.motes.visible = false
       grass.marker.visible = false
+      this.hasEatenGrass = true
       this.player.health = Math.min(3, this.player.health + 1)
       this.player.fullness = Math.min(3, this.player.fullness + 1)
       this.hud.updateStats()
@@ -1258,6 +1300,8 @@ export class Game {
   }
 
   finishInteraction(): void { this.interact() }
+
+  noteEnemyDefeated(): void { this.hasDefeatedEnemy = true }
 
   spawnPoop(): void {
     const x = this.player.x - this.player.facing * 0.48
@@ -1289,12 +1333,17 @@ export class Game {
       state.sprout.scale.setScalar(0.05)
       state.shelter.visible = this.level.id === 3
       state.shelter.scale.setScalar(0.05)
+      state.roots.visible = this.level.id === 1
+      state.roots.scale.set(0.05, 1, 1)
       state.ripple.visible = true
       state.marker.element.textContent = '✓'
       this.grownNurseries++
+      const firstMeadowBridge = this.level.id === 1 && !this.hasGrownNursery
+      this.hasGrownNursery = true
       this.hud.updateObjectives()
       this.sound.playSfx('grow', -6)
-      this.hud.showMessage(`黑珍珠变成养分，新的草路长出来了！ · ${this.grownNurseries} / ${this.level.nurseries.length}`)
+      if (firstMeadowBridge) this.hud.showMessage('草路长出来啦！前方草团出现时，按 K 后踢反击', 3.4)
+      else this.hud.showMessage(`黑珍珠变成养分，新的草路长出来了！ · ${this.grownNurseries} / ${this.level.nurseries.length}`)
       return
     }
     const near = this.nurseryStates.some((state, index) => !state.fertilized && Math.abs(this.level.nurseries[index].x - x) < 3.3)

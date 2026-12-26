@@ -28,7 +28,7 @@ const result = await page.evaluate(async (timeout) => {
   let lastJump = 0
   let combatFacing = 1
   let combatUntil = 0
-  const shouldBite = (enemy) => game.level.id > 2 && (enemy.kind === 'firefly' || (enemy.boss && enemy.hits < 2))
+  const shouldBite = (enemy) => game.level.id > 2 && (enemy.kind === 'firefly' || (enemy.boss && enemy.hits < 1))
   let jumps = 0
   const start = performance.now()
   const trail = []

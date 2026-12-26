@@ -24,13 +24,13 @@ export const LEVELS: LevelSpec[] = [
     leaves: [],
     nurseries: [
       { x: 16.7, platformX: 21, platformY: -0.25, width: 6.1, height: 0.5 },
-      { x: 44.4, platformX: 49, platformY: -0.25, width: 6.1, height: 0.5 },
       { x: 29.8, platformX: 31.8, platformY: 1.56, width: 4.2, height: 0.12 },
+      { x: 44.4, platformX: 49, platformY: -0.25, width: 6.1, height: 0.5 },
       { x: 96.8, platformX: 103, platformY: -0.25, width: 6.1, height: 0.5 },
       { x: 108.5, platformX: 111.5, platformY: 1.10, width: 4.2, height: 0.12 },
       { x: 126.8, platformX: 133, platformY: -0.25, width: 6.1, height: 0.5 },
     ],
-    grass: [3, 14, 31.5, 35.5, 44, 52, 65.5, 82, 95, 106, 115.5, 128.5, 149],
+    grass: [3, 14, 31.5, 41.5, 44, 52, 65.5, 82, 95, 106, 115.5, 128.5],
     clovers: [[9.5, 2.23, 0], [31.8, 3.02, 0], [73, 4.05, 0], [111.5, 2.56, 0], [139.3, 4.05, 0]],
     buds: [12.5, 75.5, 146],
     enemies: [
@@ -38,7 +38,7 @@ export const LEVELS: LevelSpec[] = [
       { kind: 'dust', x: 57.5, left: 54.5, right: 60 }, { kind: 'grass', x: 90, left: 88, right: 93 },
       { kind: 'shell', x: 121, left: 117, right: 122 },
     ],
-    checkpoints: [33.5, 52.5, 83.5, 113.5, 138.5],
+    checkpoints: [33.5, 52.5, 83.5, 113.5, 141.5],
     dandelions: [70.5, 137],
   },
   {
