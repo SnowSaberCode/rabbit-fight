@@ -162,6 +162,9 @@ export class HUD {
   private buildTouch(): HTMLDivElement {
     const root = document.createElement('div')
     root.id = 'touch-controls'
+    const preventMenu = (event: Event) => event.preventDefault()
+    root.addEventListener('contextmenu', preventMenu)
+    this.listeners.push(() => root.removeEventListener('contextmenu', preventMenu))
     const dial = document.createElement('div')
     dial.className = 'touch-dial'
     dial.setAttribute('aria-label', '移动转盘')

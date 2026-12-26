@@ -34,10 +34,10 @@ const rain = await page.evaluate(async () => {
   reset()
   place(3)
   key('keydown', 'KeyJ')
-  await wait(80)
   key('keyup', 'KeyJ')
-  await wait(750)
+  for (let attempt = 0; attempt < 24 && game.player.fullness === 0; attempt++) await wait(50)
   output.shortTap = game.player.fullness === 1 && game.grassStates[0].eaten
+  output.shortTapDebug = { fullness: game.player.fullness, eaten: game.grassStates[0].eaten, action: game.player.action, mode: game.mode, x: game.player.x, y: game.player.y, onFloor: game.player.onFloor }
 
   reset()
   place(76)
@@ -95,6 +95,36 @@ const threat = await page.evaluate(() => {
 })
 await page.screenshot({ path: 'verification-rain/mobile-threat.png' })
 
+const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+mobile.on('pageerror', error => errors.push(error.message))
+mobile.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+await mobile.goto(`${base}/?level=3`)
+await mobile.waitForFunction(() => window.__GAME_READY__ && window.__rabbitGame?.mode === 'playing')
+await mobile.waitForTimeout(250)
+const interact = mobile.locator('[data-action="interact"]')
+const bounds = await interact.boundingBox()
+if (!bounds) throw new Error('Touch interact button is unavailable')
+const x = bounds.x + bounds.width / 2
+const y = bounds.y + bounds.height / 2
+const cdp = await mobile.context().newCDPSession(mobile)
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+await mobile.waitForTimeout(700)
+const charging = await mobile.evaluate(({ x, y }) => ({
+  action: window.__rabbitGame.player.action,
+  selection: document.getSelection()?.toString() ?? '',
+  userSelect: getComputedStyle(document.querySelector('[data-action="interact"]')).userSelect,
+  mode: window.__rabbitGame.mode,
+  onFloor: window.__rabbitGame.player.onFloor,
+  touchKeys: [...window.__rabbitGame.touchKeys],
+  pending: { ...window.__rabbitGame.pending },
+  hitElement: document.elementFromPoint(x, y)?.outerHTML ?? '',
+}), { x, y })
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+await mobile.waitForTimeout(80)
+const releasedAction = await mobile.evaluate(() => window.__rabbitGame.player.action)
+const touchHold = charging.action === 'bite_charge' && charging.selection === '' && charging.userSelect === 'none' && releasedAction === 'bite_dash'
+await mobile.close()
+
 await page.goto(`${base}/?level=1`)
 await page.waitForFunction(() => window.__GAME_READY__)
 await page.keyboard.press('Space')
@@ -122,10 +152,10 @@ const shell = await page.evaluate(async () => {
 })
 await page.screenshot({ path: 'verification-rain/shell-health.png' })
 const failed = [
-  ...Object.entries({ ...rain, threat: threat.visible && threat.side === 'right', shell: shell.hits === 1 && shell.visible && shell.remaining === 1 }),
+  ...Object.entries({ ...rain, threat: threat.visible && threat.side === 'right', touchHold, shell: shell.hits === 1 && shell.visible && shell.remaining === 1 }),
   ...errors.map((error, index) => [`console-${index}`, false]),
 ].filter(([, passed]) => !passed)
-console.log(JSON.stringify({ rain, threat, shell, errors }, null, 2))
+console.log(JSON.stringify({ rain, threat, touch: { ...charging, releasedAction, passed: touchHold }, shell, errors }, null, 2))
 await browser.close()
 if (failed.length) throw new Error(`Failed checks: ${failed.map(([name]) => name).join(', ')}`)
 console.log('RAIN SYSTEMS OK')
