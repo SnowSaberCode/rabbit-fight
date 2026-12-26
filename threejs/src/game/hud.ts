@@ -14,6 +14,8 @@ export class HUD {
   quit: HTMLDivElement
   touch: HTMLDivElement
   continueButton: HTMLButtonElement
+  private startButton!: HTMLButtonElement
+  private loadingNote!: HTMLParagraphElement
   soundButton: HTMLButtonElement
   valleyButton: HTMLButtonElement
   frostButton: HTMLButtonElement
@@ -103,11 +105,15 @@ export class HUD {
     subtitle.textContent = this.game.level.title
     const description = document.createElement('p')
     description.textContent = this.game.level.description
-    const startButton = this.button('开始游戏 · Enter', () => this.game.startNewGame(), true)
+    this.loadingNote = document.createElement('p')
+    this.loadingNote.className = 'loading-note'
+    this.loadingNote.setAttribute('role', 'status')
+    this.startButton = this.button('正在准备草原…', () => this.game.startNewGame(), true)
+    this.startButton.disabled = true
     this.continueButton = this.button('继续游戏 · Enter', () => this.game.continueGame(), true)
     this.continueButton.style.display = 'none'
     const quitButton = this.button('退出游戏', () => this.game.quitGame())
-    content.append(eyebrow, title, subtitle, description, this.continueButton, startButton, quitButton)
+    content.append(eyebrow, title, subtitle, description, this.loadingNote, this.continueButton, this.startButton, quitButton)
     card.append(preview, content)
     this.start.append(card)
   }
@@ -235,6 +241,12 @@ export class HUD {
       this.objectives.innerHTML = `<span class="objective-moon">月华花 ${this.game.openedBuds} / 5 · ${direction}</span><span class="objective-secondary">✿ ${this.game.clovers} / 5　苗圃 ${this.game.grownNurseries} / ${this.game.level.nurseries.length}</span>`
       return
     }
+    if (this.game.level.id === 3) {
+      const phase = this.game.rainTime % 10
+      const weather = phase >= 6 ? '暴雨' : phase >= 5 ? '将雨' : '雨歇'
+      this.objectives.innerHTML = `<span class="rain-status">${weather}</span><span class="objective-secondary">✿ ${this.game.clovers} / 5　苗圃 ${this.game.grownNurseries} / ${this.game.level.nurseries.length}</span>`
+      return
+    }
     this.objectives.innerHTML = `✿ ${this.game.clovers} / 5　🌱 ${this.game.grownNurseries} / ${this.game.level.nurseries.length}`
   }
 
@@ -293,6 +305,20 @@ export class HUD {
     card.append(title, note, back)
     this.quit.replaceChildren(card)
     this.quit.style.display = ''
+  }
+
+  setLoading(loading: boolean): void {
+    this.startButton.disabled = loading
+    this.startButton.textContent = loading ? '正在准备草原…' : '开始游戏 · Enter'
+    this.loadingNote.textContent = loading ? '第一次需要下载兔子模型，请稍候…' : ''
+    this.loadingNote.style.display = loading ? '' : 'none'
+  }
+
+  showLoadingError(): void {
+    this.startButton.disabled = true
+    this.startButton.textContent = '加载未完成'
+    this.loadingNote.textContent = '兔子模型加载失败，请检查网络后刷新重试。'
+    this.loadingNote.style.display = ''
   }
 
   showStart(continueAvailable: boolean): void {

@@ -10,7 +10,7 @@ html, body, #root {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0b0e12;
+  background: #dcebe8;
   font-family: RabbitSans, "Microsoft YaHei", sans-serif;
   color: #48574c;
 }
@@ -164,6 +164,7 @@ button { font: inherit; }
 .start-content h1 { margin: 0; color: #465649; font-size: 48px; font-weight: 500; }
 .start-content h2 { margin: 0; color: #7e9270; font-size: 28px; font-weight: 400; }
 .start-content p { margin: 0; white-space: pre-line; font-size: 19px; line-height: 1.5; }
+.start-content .loading-note { min-height: 24px; color: #8d967f; font-size: 14px; }
 .pause-card, .result-card, .defeat-card {
   flex-direction: column;
   width: min(470px, 92vw);
@@ -198,6 +199,7 @@ button { font: inherit; }
 }
 .primary { background: #8faa82; color: #fffdf5; }
 .primary:hover { background: #9db68f; }
+.primary:disabled { cursor: wait; opacity: 0.62; }
 .secondary { background: #e8ecdf; color: #48574c; }
 .secondary:hover { background: #f0f2e8; }
 .secondary:disabled { cursor: not-allowed; opacity: 0.55; }

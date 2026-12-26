@@ -186,7 +186,10 @@ export class Enemy {
     let scaleX = this.baseScale
     let scaleY = this.baseScale
     let roll = 0
-    if (this.kind === 'grass' && this.state === 'windup') {
+    if (this.boss && this.game.level.id === 3 && this.attackCharge > 0) {
+      scaleX = this.baseScale * 1.06
+      scaleY = this.baseScale * 1.10
+    } else if (this.kind === 'grass' && this.state === 'windup') {
       scaleX = this.baseScale * 1.12
       scaleY = this.baseScale * 0.88
       this.warning.element.textContent = this.direction > 0 ? '→' : '←'
@@ -292,7 +295,11 @@ export class Enemy {
   }
 
   private updateBossAttacks(dt: number, difference: number): void {
-    const threshold = this.game.level.id === 4 ? 2 : 1
+    if (this.game.level.id === 3) {
+      this.updateRainBossAttacks(dt, difference)
+      return
+    }
+    const threshold = 2
     if (this.attackCharge > 0) {
       this.attackCharge -= dt
       if (this.attackCharge <= 0) {
@@ -307,6 +314,26 @@ export class Enemy {
     if (this.game.level.id === 4 && this.hits >= threshold && this.attackCooldown <= 0.2 && this.game.strikeCooldown <= 0) {
       this.game.spawnStrike(this.game.player.x)
       this.game.strikeCooldown = this.game.level.id === 4 ? 3.0 : 2.4
+    }
+    this.updatePatrol(dt, difference)
+  }
+
+  private updateRainBossAttacks(dt: number, difference: number): void {
+    if (this.attackCharge > 0) {
+      this.attackCharge -= dt
+      if (this.attackCharge <= 0) {
+        const elevated = this.hits > 0 && this.game.waveSerial++ % 2 === 1
+        this.game.spawnWave(this.x + this.direction * 0.8, 0.24, this.direction, elevated)
+        this.attackCharge = 0
+        this.warning.visible = false
+      }
+    } else if (this.attackCooldown <= 0 && Math.abs(difference) < 7.5) {
+      const elevated = this.hits > 0 && this.game.waveSerial % 2 === 1
+      this.attackCharge = this.hits === 0 ? 0.85 : this.hits === 1 ? 0.75 : 0.65
+      this.attackCooldown = this.hits === 0 ? 3.1 : this.hits === 1 ? 2.65 : 2.15
+      this.direction = Math.sign(difference) || -1
+      this.warning.element.textContent = elevated ? '高位水弹' : '低位水弹'
+      this.warning.visible = true
     }
     this.updatePatrol(dt, difference)
   }
@@ -384,17 +411,23 @@ export class Enemy {
     const required = this.game.level.id === 4 ? 6 : 3
     this.nameLabel.element.textContent = `${this.game.level.id === 4 ? '霜星守望者' : '雨瞳苔灵'} · ${this.hits} / ${required}`
     if (this.hits === (this.game.level.id === 4 ? 2 : 1)) {
-      this.game.hud.showMessage(this.game.level.id === 4 ? '第二阶段：留意落冰与寒潮！' : '第二阶段：留意尘球与雷萤冲刺！')
+      if (this.game.level.id === 3) this.game.rainBossPhase = 1
+      this.game.hud.showMessage(this.game.level.id === 4 ? '第二阶段：留意落冰与寒潮！' : '第二阶段：潮汐上涨，留意高低水弹！')
     } else if (this.hits === (this.game.level.id === 4 ? 4 : 2)) {
+      if (this.game.level.id === 3) this.game.rainBossPhase = 2
       this.game.openBossArena()
       this.x = this.game.level.id === 4 ? 216 : 234
       this.left = this.x - 2
       this.right = this.x + 3
     } else if (this.hits >= required) {
+      if (this.game.level.id === 3) {
+        this.game.rainBossPhase = 0
+        this.game.rainTime = 0
+      }
       this.beginDefeat()
-      this.game.hud.showMessage('守卫安静下来了，去踢响雨铃吧！')
+      this.game.hud.showMessage(this.game.level.id === 3 ? '雨眼放晴了，去踢响雨铃吧！' : '守卫安静下来了，去踢响雨铃吧！')
     } else {
-      this.game.hud.showMessage(`还需要 ${required - this.hits} 次后踢`)
+      this.game.hud.showMessage(`还需要 ${required - this.hits} 次有效攻击`)
     }
   }
 }

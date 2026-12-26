@@ -74,6 +74,7 @@ export class Game {
   openedBuds = 0
   time = 0
   rainTime = 0
+  rainBossPhase = 0
   waterLevel = 0
   strikeCooldown = 2.2
   waveSerial = 0
@@ -107,6 +108,7 @@ export class Game {
   private bellSwing = 0
   private celebration: Array<{ mesh: THREE.Mesh, vx: number, vy: number, life: number }> = []
   private rainMeshes: THREE.Mesh[] = []
+  private rainLeafRings: Array<{ body: PlatformRuntime, ring: THREE.Mesh }> = []
   private cloudStates: Array<{ mesh: THREE.Group, baseX: number, phase: number }> = []
   private parallaxLayers: SceneryLayer[] = []
   private crownStates: Array<{ mesh: THREE.Object3D, phase: number }> = []
@@ -124,6 +126,7 @@ export class Game {
   private moonAmbient: THREE.HemisphereLight | null = null
   private hitStop = 0
   private cameraShake = 0
+  private ready = false
   private disposed = false
 
   constructor(public canvas: HTMLCanvasElement, initialLevel: LevelId = 1) {
@@ -162,11 +165,22 @@ export class Game {
   }
 
   private async initialize(): Promise<void> {
-    await this.player.load()
-    this.buildLevel()
-    this.loop.start()
-    if (this.level.id === 1) this.hud.showStart(false)
-    else this.startGame()
+    this.hud.showStart(false)
+    this.hud.setLoading(true)
+    try {
+      await this.player.load()
+      if (this.disposed) return
+      this.buildLevel()
+      this.ready = true
+      this.hud.setLoading(false)
+      this.loop.start()
+      if (this.level.id === 1) this.hud.showStart(false)
+      else this.startGame()
+    } catch (error) {
+      if (this.disposed) return
+      console.error('Unable to initialize the game', error)
+      this.hud.showLoadingError()
+    }
   }
 
   private buildLevel(): void {
@@ -182,7 +196,10 @@ export class Game {
     if (this.scene.background instanceof THREE.CanvasTexture) this.scene.background.dispose()
     this.scene = new THREE.Scene()
     const skyColors = this.level.id === 1 ? ['#d8e9ec', '#f3e7cb'] : this.level.id === 2 ? ['#111728', '#34364f'] : this.level.id === 4 ? ['#617f93', '#aec6c8'] : ['#435d6d', '#91aaa8']
-    this.scene.background = skyGradient(skyColors[0], skyColors[1])
+    const rainPortrait = this.level.id === 3 && window.innerHeight > window.innerWidth
+    this.scene.background = rainPortrait ? new THREE.Color(skyColors[0]) : skyGradient(skyColors[0], skyColors[1])
+    this.canvas.style.background = this.level.background
+    this.renderer.setClearColor(rainPortrait ? skyColors[0] : this.level.background, 1)
     this.scene.fog = new THREE.Fog(this.level.background, 27, 58)
     this.moonAmbient = new THREE.HemisphereLight(skyColors[0], this.level.earth, this.level.id === 2 ? 1.05 : 1.55)
     this.scene.add(this.moonAmbient)
@@ -206,6 +223,8 @@ export class Game {
     fill.position.set(6, 3, 8)
     this.scene.add(fill)
     this.waterSurface = null
+    this.rainLeafRings = []
+    this.rainBossPhase = 0
     this.platforms = []
     this.leaves = []
     this.phasePlatforms = []
@@ -306,6 +325,13 @@ export class Game {
       const body = platform(this.scene, { ...spec, stable: true }, this.level.earth, this.level.turf)
       this.leaves.push({ ...body, spec })
       this.platforms.push(body)
+      if (spec.waterDriven) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.025, 6, 32), new THREE.MeshBasicMaterial({ color: '#b8ded8', transparent: true, opacity: 0.25, depthWrite: false }))
+        ring.rotation.x = Math.PI / 2
+        ring.position.set(0, body.h / 2 + 0.18, 0.20)
+        body.mesh.add(ring)
+        this.rainLeafRings.push({ body, ring })
+      }
     }
     const grassPositions = [...this.level.grass.map((x) => ({ x, y: 0.13 })), ...(this.level.highGrass ?? [])]
     grassPositions.forEach(({ x, y }) => {
@@ -412,6 +438,7 @@ export class Game {
     this.sound.setMusic(this.level.id === 1 ? 'meadow' : this.level.id === 2 ? 'thorn_forest' : this.level.id === 4 ? 'frost_exploration' : 'rain_exploration')
     this.hud.updateStats()
     this.hud.updateObjectives()
+    this.onResize()
   }
 
   private budHeight(x: number): number {
@@ -496,7 +523,7 @@ export class Game {
     this.updateMoonProgress(dt)
     this.updateCheckpoints(dt)
     this.updateCollectibles()
-    if (this.level.id === 2) {
+    if (this.level.id === 2 || this.level.id === 3) {
       this.objectiveTimer -= dt
       if (this.objectiveTimer <= 0) {
         this.objectiveTimer = 0.2
@@ -601,11 +628,13 @@ export class Game {
     }
     if (this.level.id !== 3) return
     this.rainTime += dt
-    const target = this.isStorm() ? 0.65 : 0
+    const bossWater = this.rainBossPhase === 1 ? 0.38 : this.rainBossPhase >= 2 ? 0.65 : 0
+    const target = Math.max(this.isStorm() ? 0.65 : 0, bossWater)
     this.waterLevel = THREE.MathUtils.lerp(this.waterLevel, target, Math.min(1, dt * 1.5))
-    if (this.waterSurface) this.waterSurface.position.y = -0.72 + this.waterLevel * 0.35
+    if (this.waterSurface) this.waterSurface.position.y = -0.72 + this.waterLevel * 0.95
     this.rainMeshes.forEach((drop, index) => {
-      drop.visible = this.isStorm() || index % 2 === 0
+      const nearPlayer = Math.abs(drop.position.x - this.player.x) < 1.1
+      drop.visible = (this.isStorm() || index % 2 === 0) && (!nearPlayer || index % 3 !== 0)
       drop.position.y -= dt * 3.0
       if (drop.position.y < 0.1) drop.position.y = 6.4 + (index % 5) * 0.16
       drop.position.x = this.camera.position.x + ((index * 1.7) % 13) - 6
@@ -683,8 +712,10 @@ export class Game {
       const oldY = leaf.mesh.position.y
       let x = leaf.baseX
       let y = leaf.baseY
-      if (leaf.spec.waterDriven) y += this.waterLevel
-      else if (leaf.spec.vertical) y += Math.sin(this.time * leaf.spec.speed + leaf.spec.phase) * leaf.spec.amplitude
+      if (leaf.spec.waterDriven) {
+        x += Math.sin(this.time * leaf.spec.speed + leaf.spec.phase) * leaf.spec.amplitude * 0.45
+        y += this.waterLevel * leaf.spec.amplitude * 1.4 + Math.sin(this.time * leaf.spec.speed * 0.7 + leaf.spec.phase) * 0.04
+      } else if (leaf.spec.vertical) y += Math.sin(this.time * leaf.spec.speed + leaf.spec.phase) * leaf.spec.amplitude
       else {
         x += Math.sin(this.time * leaf.spec.speed + leaf.spec.phase) * leaf.spec.amplitude
         y += Math.sin(this.time * leaf.spec.speed * 0.7 + leaf.spec.phase) * 0.055
@@ -700,6 +731,10 @@ export class Game {
       leaf.right = x + leaf.w / 2
       leaf.top = y + leaf.h / 2
       leaf.bottom = y - leaf.h / 2
+    }
+    for (const { ring } of this.rainLeafRings) {
+      ring.scale.setScalar(0.85 + this.waterLevel * 0.45)
+      ;(ring.material as THREE.MeshBasicMaterial).opacity = 0.20 + this.waterLevel * 0.35
     }
   }
 
@@ -874,7 +909,7 @@ export class Game {
       if (enemy.kind === 'shell') hint = `硬壳目标 · ${kick}翻壳`
       else if (enemy.kind === 'dust') hint = touch ? '尘团吐球时跳跃躲开，追近后踢' : '尘团吐球时 Space 跳过，追近 K 后踢'
       else if (enemy.kind === 'mushroom') hint = '雨菇打开时先躲开，收伞后后踢'
-      else hint = '留意冲撞预警，躲开后再后踢'
+      else hint = this.level.id === 3 ? '留意预警，躲开后后踢或蓄力冲咬' : '留意冲撞预警，躲开后再后踢'
     }
     if (this.level.id === 2) {
       const next = this.budStates.find((state) => !state.bloomed)
@@ -891,10 +926,11 @@ export class Game {
     }
     if (this.bell && Math.abs(this.bell.position.x - this.player.x) < 3.2) {
       const boss = this.enemies.find((candidate) => candidate.boss && !candidate.defeated)
-      hint = boss ? (this.level.id === 4 ? '先用六次后踢击碎守望者冰甲' : '先用三次后踢安抚雨瞳苔灵') : `${kick}雨铃`
+      hint = boss ? (this.level.id === 4 ? '先用六次后踢击碎守望者冰甲' : '用三次后踢或冲咬安抚雨瞳苔灵') : `${kick}雨铃`
       if (!boss && this.clovers < 5) hint += ` · ${this.missingCloverHint()}`
     }
-    if (!hint && this.player.x < 6) hint = touch ? '左侧转盘移动 · 右侧按钮跳跃与后踢' : 'A / D 移动　Space 跳跃　J 吃草　K 后踢'
+    if (!hint && this.level.id === 3 && this.player.x < 9) hint = '雨歇时荷叶更稳，将雨与暴雨时留意水位'
+    else if (!hint && this.player.x < 6) hint = touch ? '左侧转盘移动 · 右侧按钮跳跃与后踢' : 'A / D 移动　Space 跳跃　J 吃草　K 后踢'
     this.hud.setMoonReturn(this.canMoonReturn())
     this.hud.showHint(hint)
   }
@@ -947,6 +983,7 @@ export class Game {
   }
 
   startGame(): void {
+    if (!this.ready) return
     this.sessionStarted = true
     this.mode = 'playing'
     this.hud.hideOverlays()
@@ -963,6 +1000,7 @@ export class Game {
   }
 
   startNewGame(): void {
+    if (!this.ready) return
     if (!this.sessionStarted) {
       this.startGame()
       return
@@ -1248,8 +1286,9 @@ export class Game {
   }
 
   openBossArena(): void {
-    const middle = this.groundParts[this.level.id === 3 ? 8 : 7]
-    if (!middle.active) return
+    const targetX = this.level.id === 3 ? 228.5 : 210.5
+    const middle = this.groundParts.find((ground) => ground.baseX === targetX)
+    if (!middle || !middle.active) return
     middle.active = false
     middle.mesh.position.y = -2.1
     if (this.bossSafetyFloor) {
@@ -1349,16 +1388,24 @@ export class Game {
   }
   private onBlur = (): void => { this.keys.clear(); this.touchKeys.clear(); this.touchMove = 0 }
   private onResize = (): void => {
-    const aspect = window.innerWidth / window.innerHeight
-    const portrait = window.innerHeight > window.innerWidth
-    const halfHeight = portrait ? 6.2 : 4.25
+    const width = window.innerWidth
+    const height = window.innerHeight
+    const rainPortrait = this.level.id === 3 && height > width
+    const viewportHeight = rainPortrait ? Math.round(height * 0.62) : height
+    const offsetTop = rainPortrait ? Math.round(height * 0.16) : 0
+    const aspect = width / viewportHeight
+    const halfHeight = rainPortrait ? 4.4 : height > width ? 6.2 : 4.25
     this.camera.top = halfHeight
     this.camera.bottom = -halfHeight
     this.camera.left = -7.55 * aspect / (16 / 9) * (halfHeight / 4.25)
     this.camera.right = 7.55 * aspect / (16 / 9) * (halfHeight / 4.25)
     this.camera.updateProjectionMatrix()
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false)
-    this.labelRenderer.setSize(window.innerWidth, window.innerHeight)
+    this.renderer.setSize(width, height, false)
+    this.renderer.setViewport(0, 0, width, height)
+    this.renderer.clear()
+    this.renderer.setViewport(0, height - offsetTop - viewportHeight, width, viewportHeight)
+    this.labelRenderer.setSize(width, viewportHeight)
+    this.labelRenderer.domElement.style.top = `${offsetTop}px`
   }
 
   private loadPreferences(): void {
@@ -1393,6 +1440,7 @@ export class Game {
 
   dispose(): void {
     this.disposed = true
+    this.ready = false
     this.loop.stop()
     window.removeEventListener('resize', this.onResize)
     window.removeEventListener('keydown', this.onKeyDown)
