@@ -1242,12 +1242,12 @@ export class Game {
     }, 900)
   }
 
-  interact(): void {
+  interact(originX = this.player.x): void {
     let bud: (typeof this.budStates)[number] | null = null
     let budDistance = Infinity
     if (this.openedBuds < this.level.budTotal) {
       for (const candidate of this.budStates) {
-        const distance = Math.abs(candidate.x - this.player.x)
+        const distance = Math.abs(candidate.x - originX)
         if (!candidate.bloomed && distance < 2.2 && Math.abs(this.budHeight(candidate.x) - this.player.y) < 1.8 && distance < budDistance) {
           bud = candidate
           budDistance = distance
@@ -1257,7 +1257,7 @@ export class Game {
     let grass: (typeof this.grassStates)[number] | null = null
     let grassDistance = Infinity
     for (const candidate of this.grassStates) {
-      const distance = Math.abs(candidate.x - this.player.x)
+      const distance = Math.abs(candidate.x - originX)
       if (!candidate.eaten && distance < 1.75 && Math.abs(candidate.y - this.player.y) < 1.4 && distance < grassDistance) {
         grass = candidate
         grassDistance = distance
@@ -1295,11 +1295,11 @@ export class Game {
       if (this.player.fullness === 3) this.hud.showMessage('吃饱啦，找苗圃按 S 施肥吧')
       return
     }
-    const nursery = this.nurseryStates.find((state, index) => !state.fertilized && Math.abs(this.level.nurseries[index].x - this.player.x) < 2.7)
+    const nursery = this.nurseryStates.find((state, index) => !state.fertilized && Math.abs(this.level.nurseries[index].x - originX) < 2.7)
     if (nursery) this.hud.showMessage(this.player.fullness > 0 ? '按 S 给苗圃施肥' : '苗圃需要肥料，先找嫩草吃')
   }
 
-  finishInteraction(): void { this.interact() }
+  finishInteraction(atX?: number): void { this.interact(atX) }
 
   noteEnemyDefeated(): void { this.hasDefeatedEnemy = true }
 

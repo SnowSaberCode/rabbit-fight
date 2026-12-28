@@ -43,13 +43,19 @@ const result = await page.evaluate(async () => {
   const dustDebug = { state: dust.state, timer: dust.timer, cooldown: dust.attackCooldown, x: dust.x, playerX: game.player.x }
   game.restartLevel()
   place(3)
+  game.setTouchMove(1)
+  await wait(150)
+  const speedBeforeChew = game.player.vx
+  const chewPressX = game.player.x
   tap('KeyJ')
   await wait(50)
+  const chewKeepsSpeed = game.player.vx > 3.0 && game.player.vx >= speedBeforeChew * 0.7
   const chewStartX = game.player.x
-  game.setTouchMove(1)
   await wait(220)
   game.setTouchMove(0)
   const chewMoves = game.player.x > chewStartX + 0.2
+  const movingEat = game.grassStates.find(grass => grass.x === 3).eaten
+  const movingEatDebug = { chewPressX, interactionX: game.player.interactionX, action: game.player.action, actionTimer: game.player.actionTimer, attackPending: game.player.attackPending }
   await wait(500)
   place(5)
   const kickStartX = game.player.x
@@ -97,7 +103,7 @@ const result = await page.evaluate(async () => {
   const allNurseries = game.grownNurseries === 6
   const allBuds = game.openedBuds === 3
   const allClovers = game.clovers === 5
-  return { grassFirst, budSecond, dustWarning, dustDebug, chewMoves, kickMoves, doubleKick, rootsGrow, layout, allNurseries, allBuds, allClovers }
+  return { grassFirst, budSecond, dustWarning, dustDebug, chewKeepsSpeed, chewMoves, movingEat, movingEatDebug, kickMoves, doubleKick, rootsGrow, layout, allNurseries, allBuds, allClovers }
 })
 await page.evaluate(() => {
   const game = window.__rabbitGame

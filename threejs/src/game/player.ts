@@ -46,6 +46,7 @@ export class Player {
   private chargeGlow: THREE.Sprite | null = null
   private interactHeldTime = 0
   private chargeReadyNotified = false
+  private interactionX = 0
 
   constructor(public game: Game) {}
 
@@ -111,12 +112,12 @@ export class Player {
     }
     if (this.actionTimer > 0) {
       this.actionTimer -= dt
-      if (this.attackPending && this.actionElapsed >= 0.16) {
+      if (this.attackPending && this.actionElapsed >= (this.action === 'chew' ? 0.12 : 0.16)) {
         this.attackPending = false
-        this.game.performAttack('kick')
+        if (this.action === 'chew') this.game.finishInteraction(this.interactionX)
+        else this.game.performAttack('kick')
       }
       if (this.actionTimer <= 0) {
-        if (this.action === 'chew') this.game.finishInteraction()
         if (this.action === 'bite_dash') this.vx = 0
         this.action = ''
       }
@@ -131,7 +132,7 @@ export class Player {
         if (this.game.biteUnlocked && this.game.level.id > 2) {
           this.startBiteCharge()
           if (!input.interactHeld) this.releaseBite()
-        } else this.startAction('chew', 0.60, false)
+        } else this.startAction('chew', 0.36, true)
       }
       locked = this.action === 'bite_charge' || (this.action === 'hind_kick' && this.attackPending) || (this.actionTimer > 0 && ['poop', 'hurt', 'bite_dash'].includes(this.action))
     }
@@ -143,7 +144,7 @@ export class Player {
       if (input.kick && this.action !== 'hind_kick') this.startAction('hind_kick', 0.46, true)
       if (input.interact && this.onFloor) {
         if (this.game.biteUnlocked && this.game.level.id > 2) this.startBiteCharge()
-        else this.startAction('chew', 0.60, false)
+        else this.startAction('chew', 0.36, true)
       }
       if (input.poop) {
         if (!this.onFloor) {
@@ -351,7 +352,7 @@ export class Player {
     if (heldTime < 0.22) {
       this.action = ''
       this.biteCharge = 0
-      this.startAction('chew', 0.60, false)
+      this.startAction('chew', 0.36, true)
       return
     }
     this.biteCharge = Math.min(1, heldTime / 0.90)
@@ -366,7 +367,8 @@ export class Player {
     this.actionTimer = duration
     this.actionElapsed = 0
     this.attackPending = attack
-    this.vx = 0
+    if (name === 'chew') this.interactionX = this.x
+    if (name !== 'chew') this.vx = 0
     if (!['bite_charge', 'bite_dash'].includes(name)) this.biteCharge = 0
     if (name === 'hind_kick') this.game.sound.playSfx('kick', -4)
   }
