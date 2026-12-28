@@ -435,7 +435,7 @@ export class Enemy {
     }
     if (this.kind === 'shell' && !this.boss && this.hits === 0) {
       this.hits = 1
-      this.invulnerability = 0.75
+      this.invulnerability = 0.35
       if (this.cracks) this.cracks.visible = true
       if (this.shellCover) {
         this.shellCover.rotation.z = 0.18

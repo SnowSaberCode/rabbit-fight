@@ -121,8 +121,8 @@ export class Player {
         this.action = ''
       }
     }
-    let locked = this.action === 'bite_charge' || (this.actionTimer > 0 && ['hind_kick', 'chew', 'poop', 'hurt', 'bite_dash'].includes(this.action))
-    if (!locked && this.bufferedAction) {
+    let locked = this.action === 'bite_charge' || (this.action === 'hind_kick' && this.attackPending) || (this.actionTimer > 0 && ['poop', 'hurt', 'bite_dash'].includes(this.action))
+    if (!locked && this.bufferedAction && this.actionTimer <= 0) {
       const action = this.bufferedAction
       this.bufferedAction = ''
       this.bufferedActionTimer = 0
@@ -133,14 +133,14 @@ export class Player {
           if (!input.interactHeld) this.releaseBite()
         } else this.startAction('chew', 0.60, false)
       }
-      locked = this.action === 'bite_charge' || this.actionTimer > 0
+      locked = this.action === 'bite_charge' || (this.action === 'hind_kick' && this.attackPending) || (this.actionTimer > 0 && ['poop', 'hurt', 'bite_dash'].includes(this.action))
     }
     let direction = 0
     if (!locked) {
       direction = input.move
       if (direction !== 0) this.facing = direction > 0 ? 1 : -1
       if (input.jumpReleased && this.vy > 4) this.vy *= 0.5
-      if (input.kick) this.startAction('hind_kick', 0.46, true)
+      if (input.kick && this.action !== 'hind_kick') this.startAction('hind_kick', 0.46, true)
       if (input.interact && this.onFloor) {
         if (this.game.biteUnlocked && this.game.level.id > 2) this.startBiteCharge()
         else this.startAction('chew', 0.60, false)
@@ -160,9 +160,9 @@ export class Player {
         }
       }
     }
-    locked = this.action === 'bite_charge' || (this.actionTimer > 0 && ['hind_kick', 'chew', 'poop', 'hurt', 'bite_dash'].includes(this.action))
+    locked = this.action === 'bite_charge' || (this.action === 'hind_kick' && this.attackPending) || (this.actionTimer > 0 && ['poop', 'hurt', 'bite_dash'].includes(this.action))
     if (this.action === 'bite_charge' && (input.interactReleased || !input.interactHeld)) this.releaseBite()
-    const jumpLocked = this.action === 'bite_charge' || (this.actionTimer > 0 && ['chew', 'poop', 'hurt', 'bite_dash'].includes(this.action))
+    const jumpLocked = this.action === 'bite_charge' || (this.actionTimer > 0 && ['poop', 'hurt', 'bite_dash'].includes(this.action))
     if (this.jumpBuffer > 0 && this.coyoteTimer <= 0 && this.game.level.id > 1 && !this.game.doubleJumpUnlocked && this.lockedJumpHintCooldown <= 0) {
       this.game.hud.showMessage('先完成第一关，获得月露宝石')
       this.lockedJumpHintCooldown = 2.0
@@ -172,6 +172,10 @@ export class Player {
       if (this.coyoteTimer > 0) {
         this.jumpBuffer = 0
         this.coyoteTimer = 0
+        if (this.action === 'chew') {
+          this.action = ''
+          this.actionTimer = 0
+        }
         this.vy = JUMP_SPEED
         this.onFloor = false
         this.floor = null
@@ -179,6 +183,10 @@ export class Player {
       } else if (this.game.doubleJumpUnlocked && this.game.level.id > 1 && this.airJumpsUsed < 1) {
         this.jumpBuffer = 0
         this.airJumpsUsed++
+        if (this.action === 'chew') {
+          this.action = ''
+          this.actionTimer = 0
+        }
         this.vy = 10.0
         this.onFloor = false
         this.floor = null

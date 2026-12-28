@@ -15,6 +15,10 @@ await page.waitForTimeout(250)
 const result = await page.evaluate(async () => {
   const game = window.__rabbitGame
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const tap = code => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }))
+  }
   const place = x => {
     const ground = game.groundParts.find(body => body.active && x >= body.left && x <= body.right)
     game.player.x = x
@@ -37,6 +41,35 @@ const result = await page.evaluate(async () => {
   dust.update(0)
   const dustWarning = dust.state === 'inhale' && dust.timer > 0.50
   const dustDebug = { state: dust.state, timer: dust.timer, cooldown: dust.attackCooldown, x: dust.x, playerX: game.player.x }
+  game.restartLevel()
+  place(3)
+  tap('KeyJ')
+  await wait(50)
+  const chewStartX = game.player.x
+  game.setTouchMove(1)
+  await wait(220)
+  game.setTouchMove(0)
+  const chewMoves = game.player.x > chewStartX + 0.2
+  await wait(500)
+  place(5)
+  const kickStartX = game.player.x
+  tap('KeyK')
+  game.setTouchMove(1)
+  await wait(250)
+  game.setTouchMove(0)
+  const kickMoves = game.player.x > kickStartX + 0.1
+  await wait(300)
+  place(36.8)
+  game.player.facing = 1
+  const shell = game.enemies.find(enemy => enemy.kind === 'shell')
+  shell.phasePause = 999
+  shell.x = 39
+  shell.visual.position.x = 39
+  tap('KeyK')
+  await wait(80)
+  tap('KeyK')
+  await wait(950)
+  const doubleKick = shell.defeated
   place(16.7)
   game.player.fullness = 1
   game.player.facing = 1
@@ -64,7 +97,7 @@ const result = await page.evaluate(async () => {
   const allNurseries = game.grownNurseries === 6
   const allBuds = game.openedBuds === 3
   const allClovers = game.clovers === 5
-  return { grassFirst, budSecond, dustWarning, dustDebug, rootsGrow, layout, allNurseries, allBuds, allClovers }
+  return { grassFirst, budSecond, dustWarning, dustDebug, chewMoves, kickMoves, doubleKick, rootsGrow, layout, allNurseries, allBuds, allClovers }
 })
 await page.evaluate(() => {
   const game = window.__rabbitGame
